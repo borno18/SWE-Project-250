@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'app_theme.dart';
 import 'degree_data.dart';
 import 'manage_course_screen.dart';
 import 'server_widgets.dart';
@@ -57,7 +58,7 @@ class CrDashboard extends StatelessWidget {
                   value.trim().isEmpty ||
                   value.length < 8 ||
                   value.length > 128
-              ? 'Use 8 to 128 characters.'
+              ? 'Password must include at least 8 characters.'
               : null,
         ),
       ],
@@ -90,20 +91,21 @@ class CrDashboard extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ListTile(
-                title: Text('${cohort['department']} · ${cohort['session']}'),
-                subtitle: Text('Current semester: $current'),
+              SummaryCard(
+                icon: Icons.groups_outlined,
+                title: '${cohort['department']} · ${cohort['session']}',
+                subtitle: 'Current semester: $current',
                 trailing: IconButton(
                   onPressed: refresh,
                   tooltip: 'Refresh batch',
                   icon: const Icon(Icons.refresh),
                 ),
               ),
-              OutlinedButton(
+              FilledButton.tonal(
                 onPressed: () => changeSemester(context, cohort, refresh),
                 child: const Text('Change current semester'),
               ),
-              OutlinedButton(
+              TextButton(
                 onPressed: () => changePassword(context),
                 child: const Text('Change password'),
               ),

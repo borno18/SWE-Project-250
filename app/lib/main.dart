@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'app_theme.dart';
 import 'auth_screen.dart';
 import 'cr_dashboard.dart';
 import 'student_screen.dart';
@@ -147,16 +149,15 @@ class _ClassManagerState extends State<ClassManager> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Class Manager',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.teal),
-      darkTheme: ThemeData(
-        colorSchemeSeed: Colors.teal,
-        brightness: Brightness.dark,
+    return DynamicColorBuilder(
+      builder: (light, dark) => MaterialApp(
+        title: 'Class Manager',
+        debugShowCheckedModeBanner: false,
+        theme: appTheme(Brightness.light, light),
+        darkTheme: appTheme(Brightness.dark, dark),
+        themeMode: darkMode ? ThemeMode.dark : ThemeMode.light,
+        home: activeScreen(),
       ),
-      themeMode: darkMode ? ThemeMode.dark : ThemeMode.light,
-      home: activeScreen(),
     );
   }
 }

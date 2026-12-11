@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'app_theme.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
 import 'update_tile.dart';
@@ -74,9 +75,10 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ListTile(
-                title: Text(course['name'] as String),
-                subtitle: Text('${course['code']} · ${course['semester']}'),
+              SummaryCard(
+                icon: Icons.menu_book_outlined,
+                title: course['name'] as String,
+                subtitle: '${course['code']} · ${course['semester']}',
               ),
               ListTile(
                 title: const Text('Enrollment code'),

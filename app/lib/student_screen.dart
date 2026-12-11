@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'app_theme.dart';
 import 'cgpa_screen.dart';
 import 'course_screens.dart';
 import 'degree_data.dart';
@@ -140,14 +141,17 @@ class _StudentScreenState extends State<StudentScreen> {
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
             label: 'Dashboard',
           ),
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder),
             label: 'Courses',
           ),
           NavigationDestination(
             icon: Icon(Icons.school_outlined),
+            selectedIcon: Icon(Icons.school),
             label: 'Curriculum',
           ),
           NavigationDestination(icon: Icon(Icons.menu), label: 'Menu'),
@@ -160,8 +164,9 @@ class _StudentScreenState extends State<StudentScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        ListTile(
-          title: Text('${profile['department']} · ${profile['session']}'),
+        SummaryCard(
+          icon: Icons.school_outlined,
+          title: '${profile['department']} · ${profile['session']}',
         ),
         ListTile(
           title: const Text('Coming soon'),
@@ -183,15 +188,12 @@ class _StudentScreenState extends State<StudentScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.person_outline),
-            title: Text(profile['name'] as String),
-            subtitle: Text(
+        SummaryCard(
+          icon: Icons.person_outline,
+          title: profile['name'] as String,
+          subtitle:
               '${profile['department']} · ${profile['session']}\n'
               'Registration: ${profile['registration']}\n${semester ?? 'Semester not set'}',
-            ),
-          ),
         ),
         if (comingSoon)
           const ListTile(
@@ -225,8 +227,9 @@ class _StudentScreenState extends State<StudentScreen> {
 
     return Card(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(title: Text('Next ${updateKinds[kind]!.toLowerCase()}')),
+          SectionHeading('Next ${updateKinds[kind]!.toLowerCase()}'),
           if (next == null)
             const ListTile(title: Text('Nothing scheduled.'))
           else
@@ -245,7 +248,7 @@ class _StudentScreenState extends State<StudentScreen> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        const ListTile(title: Text('Enrolled courses')),
+        const SectionHeading('Enrolled courses'),
         if (approved.isEmpty)
           const ListTile(
             subtitle: Text('Your approved courses will appear here.'),
@@ -266,7 +269,7 @@ class _StudentScreenState extends State<StudentScreen> {
             ),
           ),
         const Divider(),
-        const ListTile(title: Text('Running semester')),
+        const SectionHeading('Running semester'),
         if (current.isEmpty)
           const ListTile(
             subtitle: Text('No courses available for enrollment.'),
@@ -296,8 +299,9 @@ class _StudentScreenState extends State<StudentScreen> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        ListTile(
-          title: Text('${profile['department']} · ${profile['session']}'),
+        SummaryCard(
+          icon: Icons.school_outlined,
+          title: '${profile['department']} · ${profile['session']}',
         ),
         if (curriculum.isEmpty)
           const ListTile(
@@ -332,13 +336,16 @@ class _StudentScreenState extends State<StudentScreen> {
     bool comingSoon,
   ) {
     return ListView(
+      padding: const EdgeInsets.all(12),
       children: [
+        const SectionHeading('Appearance'),
         SwitchListTile(
           secondary: const Icon(Icons.dark_mode_outlined),
           title: const Text('Dark mode'),
           value: widget.darkMode,
           onChanged: widget.onThemeChanged,
         ),
+        const SectionHeading('Shortcuts'),
         ListTile(
           leading: const Icon(Icons.calendar_month_outlined),
           title: const Text('Class routine'),
@@ -377,33 +384,26 @@ class _StudentScreenState extends State<StudentScreen> {
                   ),
                 ),
         ),
+        const SectionHeading('Account'),
         ListTile(
           leading: const Icon(Icons.person_outline),
           title: const Text('Profile'),
           onTap: () => open(
             'Profile',
             ListView(
+              padding: const EdgeInsets.all(16),
               children: [
-                ListTile(
-                  title: const Text('Name'),
-                  subtitle: Text(profile['name'] as String),
+                SummaryCard(
+                  icon: Icons.person_outline,
+                  title: profile['name'] as String,
+                  subtitle: 'Registration: ${profile['registration']}',
                 ),
-                ListTile(
-                  title: const Text('Registration number'),
-                  subtitle: Text(profile['registration'] as String),
-                ),
-                ListTile(
-                  title: const Text('Department'),
-                  subtitle: Text(profile['department'] as String),
-                ),
-                ListTile(
-                  title: const Text('Session'),
-                  subtitle: Text(profile['session'] as String),
-                ),
-                ListTile(
-                  title: const Text('Current semester'),
-                  subtitle: Text(semester ?? 'Semester not set'),
-                ),
+                for (final entry in {
+                  'Department': profile['department'] as String,
+                  'Session': profile['session'] as String,
+                  'Current semester': semester ?? 'Semester not set',
+                }.entries)
+                  ListTile(title: Text(entry.key), subtitle: Text(entry.value)),
               ],
             ),
           ),

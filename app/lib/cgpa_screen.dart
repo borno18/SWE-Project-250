@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'degree_data.dart';
 
 const gradePoints = {
@@ -69,10 +70,7 @@ class _CgpaScreenState extends State<CgpaScreen> {
       child: TextFormField(
         initialValue: '0',
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
-        ),
+        decoration: InputDecoration(labelText: label),
         onChanged: (_) => setState(() => result = null),
         validator: (text) {
           final value = double.tryParse(text?.trim() ?? '');
@@ -145,9 +143,12 @@ class _CgpaScreenState extends State<CgpaScreen> {
             if (result != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  result!,
-                  style: Theme.of(context).textTheme.titleMedium,
+                child: Semantics(
+                  liveRegion: true,
+                  child: SummaryCard(
+                    icon: Icons.calculate_outlined,
+                    title: result!,
+                  ),
                 ),
               ),
           ],

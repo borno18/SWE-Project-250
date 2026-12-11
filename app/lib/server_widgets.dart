@@ -196,11 +196,7 @@ Widget textEntry(
     autocorrect: !password,
     enableSuggestions: !password,
     keyboardType: keyboard,
-    decoration: InputDecoration(
-      labelText: label,
-      hintText: hint,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label, hintText: hint),
     validator:
         validator ??
         (value) => (value ?? '').trim().isEmpty ? 'Required' : null,
@@ -219,10 +215,7 @@ Widget dropdownEntry<T>(
   child: DropdownButtonFormField<T>(
     initialValue: initial,
     isExpanded: true,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label),
     items: [
       for (final option in options.entries)
         DropdownMenuItem(value: option.key, child: Text(option.value)),

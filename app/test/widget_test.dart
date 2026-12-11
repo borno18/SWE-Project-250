@@ -133,6 +133,18 @@ void main() {
       await tester.tap(find.text('Curriculum'));
       await tester.pumpAndSettle();
       expect(find.text('Curriculum for CSE is coming soon.'), findsOneWidget);
+      await tester.tap(find.text('Menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark mode'));
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(find.text('Dark mode'))).brightness,
+        Brightness.dark,
+      );
+      expect(
+        (await SharedPreferences.getInstance()).getBool('classManager.dark'),
+        isTrue,
+      );
     },
   );
 

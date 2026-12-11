@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'app_theme.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
 
@@ -23,32 +24,35 @@ class WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Class Manager')),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            shrinkWrap: true,
-            children: [
-              Text(
-                'Choose how to log in',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: () => openLogin(context, false),
-                icon: const Icon(Icons.school_outlined),
-                label: const Text('Student login'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => openLogin(context, true),
-                icon: const Icon(Icons.admin_panel_settings_outlined),
-                label: const Text('CR login'),
-              ),
-            ],
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              shrinkWrap: true,
+              children: [
+                const SizedBox(height: 32),
+                const SummaryCard(
+                  icon: Icons.school_outlined,
+                  title: 'Class Manager',
+                  subtitle: 'Choose how to log in',
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  onPressed: () => openLogin(context, false),
+                  icon: const Icon(Icons.school_outlined),
+                  label: const Text('Student login'),
+                ),
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  onPressed: () => openLogin(context, true),
+                  icon: const Icon(Icons.admin_panel_settings_outlined),
+                  label: const Text('CR login'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -129,11 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          border: const OutlineInputBorder(),
-        ),
+        decoration: InputDecoration(labelText: label, hintText: hint),
         keyboardType: keyboard,
         inputFormatters: formatters,
         obscureText: password,
@@ -162,112 +162,120 @@ class _LoginScreenState extends State<LoginScreen> {
         : 'Student login';
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Form(
-            key: form,
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                if (widget.signup && !widget.cr)
-                  input(
-                    'Name',
-                    'name',
-                    hint: 'Letters and spaces only',
-                    formatters: [
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'[\p{L} ]', unicode: true),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Form(
+              key: form,
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  if (widget.signup && !widget.cr)
+                    input(
+                      'Name',
+                      'name',
+                      hint: 'Letters and spaces only',
+                      formatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'[\p{L} ]', unicode: true),
+                        ),
+                        LengthLimitingTextInputFormatter(80),
+                      ],
+                      validator: (value) =>
+                          RegExp(
+                            r'^\p{L}+( \p{L}+)*$',
+                            unicode: true,
+                          ).hasMatch(value?.trim() ?? '')
+                          ? null
+                          : 'Use letters and single spaces.',
+                    ),
+                  if (!widget.cr)
+                    input(
+                      'Registration number',
+                      'registration',
+                      hint: 'Digits only',
+                      formatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(24),
+                      ],
+                      keyboard: TextInputType.number,
+                    ),
+                  if (widget.signup || widget.cr) ...[
+                    if (widget.cr && widget.signup)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          'One CR account per department and session.',
+                        ),
                       ),
-                      LengthLimitingTextInputFormatter(80),
-                    ],
-                    validator: (value) =>
-                        RegExp(
-                          r'^\p{L}+( \p{L}+)*$',
-                          unicode: true,
-                        ).hasMatch(value?.trim() ?? '')
-                        ? null
-                        : 'Use letters and single spaces.',
-                  ),
-                if (!widget.cr)
-                  input(
-                    'Registration number',
-                    'registration',
-                    hint: 'Digits only',
-                    formatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(24),
-                    ],
-                    keyboard: TextInputType.number,
-                  ),
-                if (widget.signup || widget.cr) ...[
-                  if (widget.cr && widget.signup)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
-                      child: Text('One CR account per department and session.'),
+                    dropdownEntry('Department', {
+                      for (final department in departments)
+                        department: department,
+                    }, saved: (value) => fields['department'] = value),
+                    input(
+                      'Session (2022-23 format)',
+                      'session',
+                      hint: '2022-23',
+                      validator: (value) => validSession(value)
+                          ? null
+                          : 'Use consecutive years like 2022-23.',
                     ),
-                  dropdownEntry('Department', {
-                    for (final department in departments)
-                      department: department,
-                  }, saved: (value) => fields['department'] = value),
+                    if (widget.cr && widget.signup)
+                      dropdownEntry(
+                        'Current semester',
+                        {for (final term in semesters) term: term},
+                        saved: (value) => fields['semester'] = value,
+                      ),
+                  ],
                   input(
-                    'Session (2022-23 format)',
-                    'session',
-                    hint: '2022-23',
-                    validator: (value) => validSession(value)
-                        ? null
-                        : 'Use consecutive years like 2022-23.',
+                    'Password',
+                    'password',
+                    hint: widget.signup ? '8 to 128 characters' : null,
+                    validator: (value) {
+                      final length = value?.length ?? 0;
+                      if (widget.signup && length < 8) {
+                        return 'Use at least 8 characters.';
+                      }
+                      if (value == null ||
+                          value.trim().isEmpty ||
+                          length > 128) {
+                        return 'Enter a password of up to 128 characters.';
+                      }
+                      return null;
+                    },
                   ),
-                  if (widget.cr && widget.signup)
-                    dropdownEntry('Current semester', {
-                      for (final term in semesters) term: term,
-                    }, saved: (value) => fields['semester'] = value),
+                  if (error != null)
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: saving ? null : submit,
+                    child: Text(
+                      saving
+                          ? 'Please wait…'
+                          : widget.signup
+                          ? 'Create account'
+                          : 'Log in',
+                    ),
+                  ),
+                  if (!widget.signup)
+                    Center(
+                      child: TextButton(
+                        onPressed: saving ? null : openSignup,
+                        child: const Text('Create new account'),
+                      ),
+                    ),
                 ],
-                input(
-                  'Password',
-                  'password',
-                  hint: widget.signup ? '8 to 128 characters' : null,
-                  validator: (value) {
-                    final length = value?.length ?? 0;
-                    if (widget.signup && length < 8) {
-                      return 'Use at least 8 characters.';
-                    }
-                    if (value == null || value.trim().isEmpty || length > 128) {
-                      return 'Enter a password of up to 128 characters.';
-                    }
-                    return null;
-                  },
-                ),
-                if (error != null)
-                  Text(
-                    error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                  onPressed: saving ? null : submit,
-                  child: Text(
-                    saving
-                        ? 'Please wait…'
-                        : widget.signup
-                        ? 'Create account'
-                        : 'Log in',
-                  ),
-                ),
-                if (!widget.signup)
-                  Center(
-                    child: TextButton(
-                      onPressed: saving ? null : openSignup,
-                      child: const Text('Create new account'),
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),

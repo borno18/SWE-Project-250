@@ -14,6 +14,7 @@ The first CR signup claims its department and session, so use an existing demo C
 | File | What to explain |
 | --- | --- |
 | [main.dart](app/lib/main.dart) | `main` starts Flutter. `ClassManager` restores a saved session and chooses the welcome page, student screen, or CR dashboard. |
+| [app_theme.dart](app/lib/app_theme.dart) | Defines light and dark Material themes, summary cards, and section headings. |
 | [auth_screen.dart](app/lib/auth_screen.dart) | `LoginScreen` validates the form and chooses a signup or login endpoint. |
 | [api.dart](app/lib/api.dart) | `Api.send` sends a JSON request. `Account` provides the session token on authenticated requests. |
 | [student_screen.dart](app/lib/student_screen.dart) | Loads the student's profile, current courses, and updates. `enroll` sends the code and refreshes the screen. |
@@ -22,6 +23,7 @@ The first CR signup claims its department and session, so use an existing demo C
 | [server_widgets.dart](app/lib/server_widgets.dart) | `ServerView` handles loading and refresh. `ServerForm` handles validation, saving, and errors. |
 | [degree_data.dart](app/lib/degree_data.dart) and [cgpa_screen.dart](app/lib/cgpa_screen.dart) | Define shared labels and the session format check. The CGPA calculator weights each grade point by course credits. |
 | [server.py](server/server.py) | Checks who is signed in, checks course access, and reads or writes PostgreSQL. |
+| [validation.py](server/validation.py) | Checks account fields, schedule details, and resource links before a route writes them to the database. |
 | [SQL migration](server/supabase/migrations/20261211191755_class_manager_batches.sql) | Creates the tables and inserts the SWE curriculum and four initial batches. |
 
 ## Trace one request
