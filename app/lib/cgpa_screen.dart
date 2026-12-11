@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'degree_data.dart';
+import 'support_note.dart';
 
 const gradePoints = {
   'A+': 4.00,
@@ -90,6 +91,7 @@ class _CgpaScreenState extends State<CgpaScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      bottomNavigationBar: const SupportNote(),
       appBar: AppBar(title: const Text('Estimated CGPA')),
       body: Form(
         key: formKey,

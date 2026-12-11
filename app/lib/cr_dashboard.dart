@@ -71,6 +71,7 @@ class CrDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      bottomNavigationBar: const SupportNote(),
       appBar: AppBar(
         title: const Text('CR dashboard'),
         actions: [
@@ -110,7 +111,6 @@ class CrDashboard extends StatelessWidget {
                 onPressed: () => changePassword(context),
                 child: const Text('Change password'),
               ),
-              const SupportNote(),
               const Divider(),
               if (comingSoon)
                 const ListTile(

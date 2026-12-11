@@ -6,6 +6,7 @@ import 'app_theme.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
 import 'update_tile.dart';
+import 'support_note.dart';
 
 class ManageCourseScreen extends StatefulWidget {
   const ManageCourseScreen({
@@ -59,6 +60,7 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      bottomNavigationBar: const SupportNote(),
       appBar: AppBar(title: const Text('Manage course')),
       body: ServerView(
         load: () => widget.account.get(path),

@@ -25,6 +25,7 @@ class WelcomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      bottomNavigationBar: const SupportNote(),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -76,7 +77,6 @@ class WelcomeScreen extends StatelessWidget {
                   icon: const Icon(Icons.admin_panel_settings_outlined),
                   label: const Text('CR login'),
                 ),
-                const SupportNote(),
               ],
             ),
           ),
@@ -187,6 +187,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ? 'CR login'
         : 'Student login';
     return Scaffold(
+      bottomNavigationBar: const SupportNote(),
       appBar: AppBar(title: Text(title)),
       body: SafeArea(
         child: Align(

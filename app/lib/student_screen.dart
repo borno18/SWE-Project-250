@@ -36,6 +36,7 @@ class _StudentScreenState extends State<StudentScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => Scaffold(
+          bottomNavigationBar: const SupportNote(),
           appBar: AppBar(title: Text(title)),
           body: body,
         ),
@@ -72,6 +73,7 @@ class _StudentScreenState extends State<StudentScreen> {
       load: load,
       refreshOnResume: true,
       errorShell: (body) => Scaffold(
+        bottomNavigationBar: const SupportNote(),
         appBar: AppBar(
           title: const Text('Classync'),
           actions: [
@@ -133,29 +135,35 @@ class _StudentScreenState extends State<StudentScreen> {
           child: pages[tab],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (index) {
-          setState(() => tab = index);
-          refresh();
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Dashboard',
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SupportNote(padBottom: false),
+          NavigationBar(
+            selectedIndex: tab,
+            onDestinationSelected: (index) {
+              setState(() => tab = index);
+              refresh();
+            },
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home),
+                label: 'Dashboard',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.folder_outlined),
+                selectedIcon: Icon(Icons.folder),
+                label: 'Courses',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.school_outlined),
+                selectedIcon: Icon(Icons.school),
+                label: 'Curriculum',
+              ),
+              NavigationDestination(icon: Icon(Icons.menu), label: 'Menu'),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.folder_outlined),
-            selectedIcon: Icon(Icons.folder),
-            label: 'Courses',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.school_outlined),
-            selectedIcon: Icon(Icons.school),
-            label: 'Curriculum',
-          ),
-          NavigationDestination(icon: Icon(Icons.menu), label: 'Menu'),
         ],
       ),
     );
@@ -414,7 +422,6 @@ class _StudentScreenState extends State<StudentScreen> {
           title: const Text('Log out'),
           onTap: widget.onLogout,
         ),
-        const SupportNote(),
       ],
     );
   }

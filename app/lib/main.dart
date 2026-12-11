@@ -10,6 +10,7 @@ import 'app_theme.dart';
 import 'auth_screen.dart';
 import 'cr_dashboard.dart';
 import 'student_screen.dart';
+import 'support_note.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -107,11 +108,15 @@ class _ClassManagerState extends State<ClassManager> {
 
   Widget activeScreen() {
     if (restoring) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        bottomNavigationBar: SupportNote(),
+        body: Center(child: CircularProgressIndicator()),
+      );
     }
     final failure = restoreError;
     if (failure != null) {
       return Scaffold(
+        bottomNavigationBar: const SupportNote(),
         appBar: AppBar(title: const Text('Classync')),
         body: Center(
           child: Column(
