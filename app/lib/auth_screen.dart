@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
+import 'support_note.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key, required this.api, required this.onLogin});
@@ -75,6 +76,7 @@ class WelcomeScreen extends StatelessWidget {
                   icon: const Icon(Icons.admin_panel_settings_outlined),
                   label: const Text('CR login'),
                 ),
+                const SupportNote(),
               ],
             ),
           ),

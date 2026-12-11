@@ -5,6 +5,7 @@ import 'app_theme.dart';
 import 'degree_data.dart';
 import 'manage_course_screen.dart';
 import 'server_widgets.dart';
+import 'support_note.dart';
 
 Map<String, String> _semesterChoices(Iterable<String> values) => {
   for (final value in values) value: value,
@@ -109,6 +110,7 @@ class CrDashboard extends StatelessWidget {
                 onPressed: () => changePassword(context),
                 child: const Text('Change password'),
               ),
+              const SupportNote(),
               const Divider(),
               if (comingSoon)
                 const ListTile(

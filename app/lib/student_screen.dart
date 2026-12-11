@@ -6,6 +6,7 @@ import 'cgpa_screen.dart';
 import 'course_screens.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
+import 'support_note.dart';
 import 'update_tile.dart';
 
 class StudentScreen extends StatefulWidget {
@@ -413,6 +414,7 @@ class _StudentScreenState extends State<StudentScreen> {
           title: const Text('Log out'),
           onTap: widget.onLogout,
         ),
+        const SupportNote(),
       ],
     );
   }
