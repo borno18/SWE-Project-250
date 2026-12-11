@@ -47,7 +47,7 @@ The APK is written to `app/build/app/outputs/flutter-apk/app-release.apk` relati
 
 Apply the [database migration](server/supabase/migrations/) to a Supabase development database. Configure a PostgreSQL login with membership in `class_manager_backend`, then set `CLASS_MANAGER_DATABASE_URL` in the shell that runs the server. The server can also read the connection string from a local `server/.database-url` file. [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
-From the repository root in PowerShell:
+Run these commands in PowerShell from the repository root.
 
 ```powershell
 Set-Location server
