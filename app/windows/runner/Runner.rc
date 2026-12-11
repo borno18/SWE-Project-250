@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.swe23" "\0"
-            VALUE "FileDescription", "Class Manager" "\0"
+            VALUE "FileDescription", "Classync" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "class_manager" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.swe23. All rights reserved." "\0"
             VALUE "OriginalFilename", "class_manager.exe" "\0"
-            VALUE "ProductName", "Class Manager" "\0"
+            VALUE "ProductName", "Classync" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

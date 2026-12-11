@@ -112,7 +112,7 @@ class _ClassManagerState extends State<ClassManager> {
     final failure = restoreError;
     if (failure != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Class Manager')),
+        appBar: AppBar(title: const Text('Classync')),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -151,7 +151,7 @@ class _ClassManagerState extends State<ClassManager> {
   Widget build(BuildContext context) {
     return DynamicColorBuilder(
       builder: (light, dark) => MaterialApp(
-        title: 'Class Manager',
+        title: 'Classync',
         debugShowCheckedModeBanner: false,
         theme: appTheme(Brightness.light, light),
         darkTheme: appTheme(Brightness.dark, dark),

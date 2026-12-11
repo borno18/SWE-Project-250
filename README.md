@@ -1,6 +1,6 @@
-# SWE Project-250 | Class Manager
+# SWE Project-250 | Classync
 
-Class Manager is a Flutter application for course enrollment and batch coordination. Students can find their semester's courses, request enrollment, and view class updates. Class representatives manage enrollment requests, schedules, and resources for their own batch.
+Classync is a Flutter application for course enrollment and batch coordination. Students can find their semester's courses, request enrollment, and view class updates. Class representatives manage enrollment requests, schedules, and resources for their own batch.
 
 ## Features
 

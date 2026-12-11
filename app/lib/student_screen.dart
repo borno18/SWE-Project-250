@@ -72,7 +72,7 @@ class _StudentScreenState extends State<StudentScreen> {
       refreshOnResume: true,
       errorShell: (body) => Scaffold(
         appBar: AppBar(
-          title: const Text('Class Manager'),
+          title: const Text('Classync'),
           actions: [
             IconButton(
               onPressed: widget.onLogout,

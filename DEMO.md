@@ -1,4 +1,4 @@
-# Class Manager demo walkthrough
+# Classync demo walkthrough
 
 ## What to show
 
