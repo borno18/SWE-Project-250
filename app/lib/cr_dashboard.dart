@@ -151,16 +151,21 @@ class CrDashboard extends StatelessWidget {
               onPressed: () => changeSemester(context, cohort, refresh),
               child: const Text('Change current semester'),
             ),
-            TextButton(
+            const SizedBox(height: 8),
+            FilledButton.tonal(
               onPressed: () => managePassword(context, changePassword: true),
               child: const Text('Change password'),
             ),
-            TextButton(
+            const SizedBox(height: 8),
+            FilledButton.tonal(
               onPressed: () => managePassword(context, changePassword: false),
               child: const Text('Set up password recovery'),
             ),
             if (!comingSoon &&
-                courses.any((course) => course['semester'] == currentSemester))
+                courses.any(
+                  (course) => course['semester'] == currentSemester,
+                )) ...[
+              const SizedBox(height: 8),
               FilledButton.tonalIcon(
                 onPressed: () => Navigator.push<void>(
                   context,
@@ -171,6 +176,7 @@ class CrDashboard extends StatelessWidget {
                 icon: const Icon(Icons.calendar_month_outlined),
                 label: const Text('Edit batch routine'),
               ),
+            ],
             const Divider(),
           ];
 

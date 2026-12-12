@@ -22,7 +22,7 @@ Future<void> showSupportDialog(BuildContext context) {
         ),
       ),
       actions: [
-        TextButton(
+        FilledButton.tonal(
           onPressed: () async {
             await Clipboard.setData(const ClipboardData(text: supportEmail));
             if (dialogContext.mounted) {

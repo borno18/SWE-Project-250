@@ -842,6 +842,20 @@ void main() {
         'password': 'cr-secret-pw',
       });
 
+      for (final label in [
+        'Change current semester',
+        'Change password',
+        'Set up password recovery',
+      ]) {
+        final button = find.widgetWithText(FilledButton, label);
+        final surface = find.descendant(
+          of: button,
+          matching: find.byType(Material),
+        );
+        final colors = Theme.of(tester.element(button)).colorScheme;
+        expect(tester.widget<Material>(surface).color, colors.secondaryContainer);
+      }
+
       await tester.tap(find.text('Change current semester'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Year 1, semester 1').last);

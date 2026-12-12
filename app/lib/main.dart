@@ -109,9 +109,7 @@ class _ClassManagerState extends State<ClassManager> {
 
   Widget activeScreen() {
     if (restoring) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final failure = restoreError;
     if (failure != null) {
@@ -122,18 +120,21 @@ class _ClassManagerState extends State<ClassManager> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(failure),
-              TextButton(
+              const SizedBox(height: 8),
+              FilledButton.tonal(
                 onPressed: restoreLogin,
                 child: const Text('Try again'),
               ),
-              TextButton(
+              const SizedBox(height: 8),
+              FilledButton.tonal(
                 onPressed: () async {
                   await clearSavedLogin();
                   if (mounted) setState(() => restoreError = null);
                 },
                 child: const Text('Use another account'),
               ),
-              TextButton(
+              const SizedBox(height: 8),
+              FilledButton.tonal(
                 onPressed: () => showSupportDialog(context),
                 child: const Text('Contact support'),
               ),

@@ -61,7 +61,11 @@ class _ServerViewState extends State<ServerView> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(message),
-                TextButton(onPressed: refresh, child: const Text('Try again')),
+                const SizedBox(height: 8),
+                FilledButton.tonal(
+                  onPressed: refresh,
+                  child: const Text('Try again'),
+                ),
               ],
             ),
           );

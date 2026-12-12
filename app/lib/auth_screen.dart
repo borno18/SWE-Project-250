@@ -78,12 +78,10 @@ class WelcomeScreen extends StatelessWidget {
                   label: const Text('CR login'),
                 ),
                 const SizedBox(height: 16),
-                Center(
-                  child: TextButton.icon(
-                    onPressed: () => showSupportDialog(context),
-                    icon: const Icon(Icons.help_outline, size: 18),
-                    label: const Text('Help & support'),
-                  ),
+                FilledButton.tonalIcon(
+                  onPressed: () => showSupportDialog(context),
+                  icon: const Icon(Icons.help_outline, size: 18),
+                  label: const Text('Help & support'),
                 ),
               ],
             ),
@@ -322,8 +320,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: saving ? null : submit,
                       child: Text(saving ? 'Please wait…' : submitLabel),
                     ),
-                    if (!widget.signup)
-                      TextButton(
+                    if (!widget.signup) ...[
+                      const SizedBox(height: 8),
+                      FilledButton.tonal(
                         onPressed: saving
                             ? null
                             : () => resetPassword(
@@ -333,13 +332,12 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                         child: const Text('Forgot password?'),
                       ),
-                    if (!widget.signup)
-                      Center(
-                        child: TextButton(
-                          onPressed: saving ? null : openSignup,
-                          child: const Text('Create new account'),
-                        ),
+                      const SizedBox(height: 8),
+                      FilledButton.tonal(
+                        onPressed: saving ? null : openSignup,
+                        child: const Text('Create new account'),
                       ),
+                    ],
                   ],
                 ),
               ),

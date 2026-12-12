@@ -224,11 +224,13 @@ class _RoutineDraftState extends State<RoutineDraft> {
               icon: const Icon(Icons.add),
               label: const Text('Add weekly class'),
             ),
-            TextButton.icon(
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
               onPressed: saving ? null : importDraft,
               icon: const Icon(Icons.content_paste),
               label: const Text('Paste from spreadsheet'),
             ),
+            const SizedBox(height: 8),
             OutlinedButton(
               onPressed: saving ? null : preview,
               child: const Text('Preview timetable'),
@@ -238,6 +240,7 @@ class _RoutineDraftState extends State<RoutineDraft> {
                 error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            const SizedBox(height: 8),
             FilledButton(
               onPressed: saving ? null : publish,
               child: Text(saving ? 'Publishing…' : 'Publish routine'),

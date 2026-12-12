@@ -83,7 +83,7 @@ Future<void> showRecoveryCode(
         ],
       ),
       actions: [
-        TextButton(
+        FilledButton.tonal(
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: code));
             if (dialogContext.mounted) {

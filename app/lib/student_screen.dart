@@ -284,7 +284,7 @@ class _StudentScreenState extends State<StudentScreen> {
             subtitle: Text('${course['code']} · ${course['credits']} credits'),
             trailing: course['status'] == 'pending'
                 ? const Text('Pending')
-                : TextButton(
+                : FilledButton.tonal(
                     onPressed: () => enroll(course, refresh),
                     child: const Text('Enroll'),
                   ),
