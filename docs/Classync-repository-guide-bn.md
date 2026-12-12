@@ -125,7 +125,7 @@ new_login() random token তৈরি করে, মেয়াদোত্তী�
 
 ## ৭। চালানো ও যাচাই
 
-- app/ থেকে flutter pub get, flutter analyze এবং flutter test চালানো যায়। Android emulator-এ স্থানীয় API-এর fallback 10.0.2.2:8080। ফোনে বিতরণের release build-এ CLASS_MANAGER_API দিয়ে live HTTPS ঠিকানা দিতে হয়।
+- app/ থেকে flutter pub get, flutter analyze এবং flutter test চালানো যায়। flutter run ও flutter build apk --release ডিফল্টভাবে লাইভ HTTPS API ব্যবহার করে। Android emulator থেকে স্থানীয় সার্ভার ব্যবহার করতে চালাও `flutter run --dart-define=CLASS_MANAGER_API=http://10.0.2.2:8080`।
 - server/ থেকে API চালাতে server-only CLASS_MANAGER_DATABASE_URL এবং migration প্রয়োগ করা database লাগে। Integration test-এর জন্য CLASS_MANAGER_TEST_DATABASE_URL দিয়ে আলাদা পরীক্ষামূলক PostgreSQL দিন।
 - Flutter test-এ mock HTTP client দিয়ে session format, CR signup, student session restore ও enrollment যাচাই করা হয়। Python integration test-এ signup ও restore, cohort সীমা, seed data এবং password change-এর পর অন্য session বাতিল হওয়া পরীক্ষা করা হয়।
 - বর্তমান release-এর /health পরীক্ষা DB query পর্যন্ত পৌঁছায়। এটি account signup বা enrollment-এর সব নিয়ম যাচাই করে না। পূর্ণ ডেমোর ধাপ [DEMO.md](../DEMO.md)-এ আছে।

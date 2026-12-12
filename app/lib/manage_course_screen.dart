@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'app_theme.dart';
 import 'degree_data.dart';
+import 'routine_editor.dart' show compareSlots;
 import 'server_widgets.dart';
 import 'update_tile.dart';
 
@@ -74,13 +75,7 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
           final updates = records(data, 'updates');
           final weeklyClasses =
               updates.where((update) => update['kind'] == 'weekly').toList()
-                ..sort((a, b) {
-                  final dayOrder = (a['weekday'] as int).compareTo(
-                    b['weekday'] as int,
-                  );
-                  if (dayOrder != 0) return dayOrder;
-                  return (a['time'] as String).compareTo(b['time'] as String);
-                });
+                ..sort(compareSlots);
           final pendingMembers = members
               .where((member) => member['status'] == 'pending')
               .toList();
@@ -88,12 +83,11 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
               .where((member) => member['status'] == 'approved')
               .toList();
 
-          final String codeSubtitle;
-          if (enrollmentCode == null) {
-            codeSubtitle = 'Generate a code to open enrollment.';
-          } else {
-            codeSubtitle = enrollmentCode;
-          }
+          final codeSubtitle =
+              enrollmentCode ?? 'Generate a code to open enrollment.';
+          final codeButtonLabel = enrollmentCode == null
+              ? 'Generate code'
+              : 'Replace enrollment code';
 
           Widget? copyButton;
           if (enrollmentCode != null) {
@@ -107,13 +101,6 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
               },
               icon: const Icon(Icons.copy),
             );
-          }
-
-          final String codeButtonLabel;
-          if (enrollmentCode == null) {
-            codeButtonLabel = 'Generate code';
-          } else {
-            codeButtonLabel = 'Replace enrollment code';
           }
 
           return ListView(
@@ -152,29 +139,7 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
                   subtitle: Text('No pending enrollment requests.'),
                 ),
               for (final member in pendingMembers)
-                ListTile(
-                  title: Text(member['name'] as String),
-                  subtitle: Text('${member['registration']} · Pending'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Approve request',
-                        icon: const Icon(Icons.check),
-                        onPressed: working
-                            ? null
-                            : () => decide(member, 'approve', refresh),
-                      ),
-                      IconButton(
-                        tooltip: 'Decline request',
-                        icon: const Icon(Icons.close),
-                        onPressed: working
-                            ? null
-                            : () => decide(member, 'decline', refresh),
-                      ),
-                    ],
-                  ),
-                ),
+                pendingRequest(member, refresh),
               for (final member in approvedMembers)
                 ListTile(
                   title: Text(member['name'] as String),
@@ -204,6 +169,32 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget pendingRequest(Record member, VoidCallback refresh) {
+    return ListTile(
+      title: Text(member['name'] as String),
+      subtitle: Text('${member['registration']} · Pending'),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Approve request',
+            icon: const Icon(Icons.check),
+            onPressed: working
+                ? null
+                : () => decide(member, 'approve', refresh),
+          ),
+          IconButton(
+            tooltip: 'Decline request',
+            icon: const Icon(Icons.close),
+            onPressed: working
+                ? null
+                : () => decide(member, 'decline', refresh),
+          ),
+        ],
       ),
     );
   }

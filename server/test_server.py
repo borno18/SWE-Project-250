@@ -210,6 +210,33 @@ class ClassManagerTest(unittest.TestCase):
         self.call('POST', '/cr/routine', token=cr, data={'version': latest['version'], 'slots': []})
         self.assertEqual([row['kind'] for row in self.home(student)['updates']], ['resource'])
 
+    def test_cr_recovery_codes_are_private_and_single_use(self):
+        fields = {'department': 'SWE', 'session': self.session,
+                  'semester': 'Year 2, semester 2', 'password': self.cr_password}
+        signup = self.call('POST', '/signup/cr', data=fields, status=201)
+        token = signup['token']
+        reset = {'department': 'SWE', 'session': self.session, 'new_password': 'changed-password',
+                 'recovery_code': signup['recovery_code']}
+        self.call('POST', '/cr/reset-password', data={**reset, 'department': 'CSE'}, status=401)
+        self.call('POST', '/cr/reset-password', data={**reset, 'recovery_code': 'wrong'}, status=401)
+        self.call('GET', '/session', token=token)
+        result = self.call('POST', '/cr/reset-password', data=reset)
+        self.assertNotEqual(result['recovery_code'], signup['recovery_code'])
+        self.call('POST', '/cr/reset-password', data=reset, status=401)
+        self.call('GET', '/session', token=token, status=401)
+        self.call('POST', '/login/cr', data=fields, status=401)
+        self.call('POST', '/login/cr', data={**fields, 'password': reset['new_password']})
+
+    def test_cr_can_replace_a_lost_code(self):
+        token, fields = self.cr_signup()
+        self.call('POST', '/cr/recovery', token=token, data={'current_password': 'wrong'}, status=400)
+        setup = self.call('POST', '/cr/recovery', token=token, data={'current_password': self.cr_password})
+        change = self.call('POST', '/cr/password', token=token,
+                           data={'current_password': self.cr_password, 'new_password': 'new-password'})
+        reset = {**fields, 'new_password': 'another-password', 'recovery_code': setup['recovery_code']}
+        self.call('POST', '/cr/reset-password', data=reset, status=401)
+        self.call('POST', '/cr/reset-password', data={**reset, 'recovery_code': change['recovery_code']})
+
     def test_cr_can_change_password_and_revoke_other_sign_ins(self):
         token, data = self.cr_signup()
         other = self.call('POST', '/login/cr', data=data)['token']

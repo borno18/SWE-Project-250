@@ -1,7 +1,7 @@
 name: class_manager
 description: A student dashboard, course resources, and degree curriculum.
 publish_to: 'none'
-version: 1.0.8+10
+version: 1.0.10+12
 
 environment:
   sdk: '>=3.9.0 <4.0.0'

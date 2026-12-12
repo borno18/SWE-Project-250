@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:class_manager/api.dart';
+import 'package:class_manager/course_screens.dart';
 import 'package:class_manager/degree_data.dart';
 import 'package:class_manager/main.dart';
 import 'package:class_manager/routine_editor.dart';
@@ -42,6 +43,39 @@ Future<void> openApp(
 }
 
 void main() {
+  testWidgets('Weekly classes line up and appear in start time order', (
+    tester,
+  ) async {
+    Record weeklyClass(String time, String name) => {
+      'kind': 'weekly',
+      'title': 'Weekly class',
+      'semester': 'Year 3, semester 1',
+      'weekday': 0,
+      'time': time,
+      'code': 'SWE',
+      'course_name': name,
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RoutineScreen(
+            profile: const {'department': 'SWE', 'session': '2023-24'},
+            semester: 'Year 3, semester 1',
+            updates: [
+              weeklyClass('10:00', 'AI'),
+              weeklyClass('09:00', 'Database Management System'),
+            ],
+          ),
+        ),
+      ),
+    );
+    final first = tester.getTopLeft(find.text('Sunday at 09:00'));
+    final second = tester.getTopLeft(find.text('Sunday at 10:00'));
+    expect(first.dx, second.dx);
+    expect(first.dy, lessThan(second.dy));
+  });
+
   testWidgets('Update badges distinguish events in both themes', (
     tester,
   ) async {
@@ -197,6 +231,85 @@ void main() {
     }
   });
 
+  testWidgets('CR resets a forgotten password and saves the replacement code', (
+    tester,
+  ) async {
+    await openApp(tester, (request) async {
+      expect(request.url.path, '/cr/reset-password');
+      expect(jsonDecode(request.body), {
+        'department': 'SWE',
+        'session': '2024-25',
+        'recovery_code': '0123456789abcdef0123456789abcdef',
+        'new_password': 'updated-test-password',
+      });
+      return jsonResponse({'recovery_code': 'replacement-code'});
+    });
+    await tester.tap(find.text('CR login'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reset CR password'), findsOneWidget);
+    expect(find.text('Date of birth'), findsNothing);
+    await tester.tap(find.text('Department').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SWE').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Session (2022-23 format)').last,
+      '2024-25',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Recovery code'),
+      '0123456789abcdef0123456789abcdef',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'New password'),
+      'updated-test-password',
+    );
+    await tester.tap(find.text('Reset password'));
+    await tester.pumpAndSettle();
+    expect(find.text('replacement-code'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Password reset. Log in with your new password.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Signed-in CR sets up recovery with the current password', (
+    tester,
+  ) async {
+    await openApp(tester, (request) async {
+      expect(request.headers['Authorization'], 'Bearer existing-cr');
+      if (request.url.path == '/session') return jsonResponse({'role': 'cr'});
+      if (request.url.path == '/cr/home') {
+        return jsonResponse({
+          'cohort': {
+            'department': 'SWE',
+            'session': '2024-25',
+            'semester': 'Year 1, semester 1',
+          },
+          'courses': [],
+        });
+      }
+      expect(request.url.path, '/cr/recovery');
+      expect(jsonDecode(request.body), {
+        'current_password': 'current-test-password',
+      });
+      return jsonResponse({'recovery_code': 'new-code'});
+    }, savedToken: 'existing-cr');
+    await tester.tap(find.text('Set up password recovery'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Current password'),
+      'current-test-password',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('new-code'), findsOneWidget);
+  });
+
   testWidgets('CR creates a fixed batch account', (tester) async {
     final paths = <String>[];
     await openApp(tester, (request) async {
@@ -208,7 +321,11 @@ void main() {
           'semester': 'Year 2, semester 2',
           'password': 'test-only-cr-password',
         });
-        return jsonResponse({'token': 'test-token', 'role': 'cr'}, 201);
+        return jsonResponse({
+          'token': 'test-token',
+          'role': 'cr',
+          'recovery_code': 'signup-code',
+        }, 201);
       }
       expect(request.headers['Authorization'], 'Bearer test-token');
       return jsonResponse({
@@ -246,6 +363,9 @@ void main() {
       'test-only-cr-password',
     );
     await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('signup-code'), findsOneWidget);
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(paths, ['/signup/cr', '/cr/home']);
     expect(find.text('SWE · 2024-25'), findsOneWidget);
@@ -306,6 +426,12 @@ void main() {
       bool pending = false;
       await openApp(tester, (request) async {
         if (request.url.path == '/signup') {
+          if (!const bool.hasEnvironment('CLASS_MANAGER_API')) {
+            expect(
+              request.url.toString(),
+              'https://class-manager-borno18-api.onrender.com/signup',
+            );
+          }
           signup = jsonDecode(request.body) as Record;
           return jsonResponse({
             'token': 'student-token',

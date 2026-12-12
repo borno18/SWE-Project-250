@@ -67,7 +67,6 @@ class _StudentScreenState extends State<StudentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const tabs = ['Dashboard', 'Courses', 'Curriculum', 'Menu'];
     return ServerView(
       load: load,
       refreshOnResume: true,
@@ -84,11 +83,12 @@ class _StudentScreenState extends State<StudentScreen> {
         ),
         body: body,
       ),
-      builder: (data, refresh) => buildHome(data, refresh, tabs),
+      builder: buildHome,
     );
   }
 
-  Widget buildHome(Record data, VoidCallback refresh, List<String> tabs) {
+  Widget buildHome(Record data, VoidCallback refresh) {
+    const tabs = ['Dashboard', 'Courses', 'Curriculum', 'Menu'];
     final profile = data['profile'] as Record;
     final comingSoon = data['coming_soon'] == true;
     final semester = data['semester'] as String?;
@@ -101,29 +101,16 @@ class _StudentScreenState extends State<StudentScreen> {
         .where((course) => course['status'] == 'approved')
         .toList();
 
-    final Widget coursesTab;
-    if (comingSoon) {
-      coursesTab = comingSoonPage(profile, 'Courses');
-    } else {
-      coursesTab = coursesPage(
-        currentSemesterCourses,
-        approvedCourses,
-        updates,
-        refresh,
-      );
-    }
-
-    final Widget curriculumTab;
-    if (comingSoon) {
-      curriculumTab = comingSoonPage(profile, 'Curriculum');
-    } else {
-      curriculumTab = curriculumPage(profile, curriculum, semester);
-    }
-
     final pages = [
       dashboard(profile, semester, updates, comingSoon),
-      coursesTab,
-      curriculumTab,
+      if (comingSoon)
+        comingSoonPage(profile, 'Courses')
+      else
+        coursesPage(currentSemesterCourses, approvedCourses, updates, refresh),
+      if (comingSoon)
+        comingSoonPage(profile, 'Curriculum')
+      else
+        curriculumPage(profile, curriculum, semester),
       menu(profile, updates, semester, comingSoon),
     ];
 
@@ -352,6 +339,26 @@ class _StudentScreenState extends State<StudentScreen> {
     return ListView(padding: const EdgeInsets.all(12), children: items);
   }
 
+  Widget profilePage(Record profile, String? semester) {
+    final profileFields = {
+      'Department': profile['department'] as String,
+      'Session': profile['session'] as String,
+      'Current semester': semester ?? 'Semester not set',
+    };
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        SummaryCard(
+          icon: Icons.person_outline,
+          title: profile['name'] as String,
+          subtitle: 'Registration: ${profile['registration']}',
+        ),
+        for (final entry in profileFields.entries)
+          ListTile(title: Text(entry.key), subtitle: Text(entry.value)),
+      ],
+    );
+  }
+
   Widget menu(
     Record profile,
     List<Record> updates,
@@ -390,31 +397,7 @@ class _StudentScreenState extends State<StudentScreen> {
         ListTile(
           leading: const Icon(Icons.person_outline),
           title: const Text('Profile'),
-          onTap: () {
-            final profileFields = {
-              'Department': profile['department'] as String,
-              'Session': profile['session'] as String,
-              'Current semester': semester ?? 'Semester not set',
-            };
-            open(
-              'Profile',
-              ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  SummaryCard(
-                    icon: Icons.person_outline,
-                    title: profile['name'] as String,
-                    subtitle: 'Registration: ${profile['registration']}',
-                  ),
-                  for (final entry in profileFields.entries)
-                    ListTile(
-                      title: Text(entry.key),
-                      subtitle: Text(entry.value),
-                    ),
-                ],
-              ),
-            );
-          },
+          onTap: () => open('Profile', profilePage(profile, semester)),
         ),
         ListTile(
           leading: const Icon(Icons.key_outlined),
@@ -442,15 +425,17 @@ List<Record> upcomingUpdates(
   DateTime now,
 ) {
   const scheduledKinds = {'class', 'exam', 'assignment', 'notice'};
-  final scheduled = <(DateTime, Record)>[];
+  final scheduled = <({DateTime when, Record update})>[];
   for (final update in updates) {
     if (update['semester'] != semester ||
         !scheduledKinds.contains(update['kind'])) {
       continue;
     }
     final when = DateTime.tryParse('${update['date']}T${update['time']}');
-    if (when != null && !when.isBefore(now)) scheduled.add((when, update));
+    if (when != null && !when.isBefore(now)) {
+      scheduled.add((when: when, update: update));
+    }
   }
-  scheduled.sort((a, b) => a.$1.compareTo(b.$1));
-  return [for (final item in scheduled.take(5)) item.$2];
+  scheduled.sort((a, b) => a.when.compareTo(b.when));
+  return [for (final item in scheduled.take(5)) item.update];
 }

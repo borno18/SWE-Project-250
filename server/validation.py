@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from flask import abort
@@ -75,6 +76,23 @@ def clock_field(data, key, label):
     return clock
 
 
+def weekday_field(data):
+    weekday = data.get('weekday')
+    if type(weekday) is not int or not 0 <= weekday <= 6:
+        abort(400, 'Choose a day of the week.')
+    return weekday
+
+
+class RoutineSlot(NamedTuple):
+    weekday: int
+    start: str
+    end: str
+    course_id: int
+    room: str
+    instructor: str
+    title: str
+
+
 def routine_slots(data, courses):
     items = data.get('slots')
     if not isinstance(items, list) or len(items) > 60:
@@ -86,9 +104,7 @@ def routine_slots(data, courses):
         course_id = item.get('course_id')
         if type(course_id) is not int or course_id not in courses:
             abort(400, 'Choose a course from the current semester.')
-        weekday = item.get('weekday')
-        if type(weekday) is not int or not 0 <= weekday <= 6:
-            abort(400, 'Choose a day of the week.')
+        weekday = weekday_field(item)
         start = clock_field(item, 'time', 'start time')
         end = clock_field(item, 'end_time', 'end time')
         if end <= start:
@@ -98,14 +114,15 @@ def routine_slots(data, courses):
         if not isinstance(teacher, str) or len(teacher.strip()) > 40:
             abort(400, 'Enter up to 40 characters for the instructor.')
         title = field(item, 'title', 'title') if 'title' in item else 'Weekly class'
-        slots.append((weekday, start, end, course_id, room, teacher.strip(), title))
+        slots.append(RoutineSlot(weekday, start, end, course_id, room, teacher.strip(), title))
 
+    # RoutineSlot sorts by weekday first, then start time.
     slots.sort()
-    previous = None
-    for slot in slots:
-        if previous and slot[0] == previous[0] and slot[1] < previous[2]:
-            abort(400, f'{courses[previous[3]]} and {courses[slot[3]]} overlap at {slot[1]}.')
-        previous = slot
+    for previous, current in zip(slots, slots[1:]):
+        if current.weekday == previous.weekday and current.start < previous.end:
+            first = courses[previous.course_id]
+            second = courses[current.course_id]
+            abort(400, f'{first} and {second} overlap at {current.start}.')
     return slots
 
 
@@ -113,7 +130,16 @@ def update_values(data):
     kind = data.get('kind')
     if kind not in KINDS:
         abort(400, 'Choose an update type.')
-    title = field(data, 'title', 'title')
+    update = {
+        'kind': kind,
+        'title': field(data, 'title', 'title'),
+        'date': None,
+        'time': None,
+        'room': None,
+        'weekday': None,
+        'category': None,
+        'url': None,
+    }
     if kind == 'resource':
         category = data.get('category')
         if category not in ('teacher', 'notes'):
@@ -126,19 +152,22 @@ def update_values(data):
             valid = False
         if not valid:
             abort(400, 'Enter an HTTP or HTTPS address.')
-        return kind, title, None, None, None, None, category, url
+        update['category'] = category
+        update['url'] = url
+        return update
 
-    room = None if kind == 'notice' else field(data, 'room', 'room or venue')
-    clock = clock_field(data, 'time', 'time')
+    if kind != 'notice':
+        update['room'] = field(data, 'room', 'room or venue')
+    update['time'] = clock_field(data, 'time', 'time')
     if kind == 'weekly':
-        weekday = data.get('weekday')
-        if type(weekday) is not int or not 0 <= weekday <= 6:
-            abort(400, 'Choose a day of the week.')
-        return kind, title, None, clock, room, weekday, None, None
+        update['weekday'] = weekday_field(data)
+        return update
+
     day = field(data, 'date', 'date', 10)
     try:
         if date.fromisoformat(day).isoformat() != day:
             raise ValueError
     except ValueError:
         abort(400, 'Use a valid date in YYYY-MM-DD format.')
-    return kind, title, day, clock, room, None, None, None
+    update['date'] = day
+    return update

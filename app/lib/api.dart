@@ -21,14 +21,10 @@ class Api {
 
   final http.Client client;
 
-  static String get baseUrl {
-    const configured = String.fromEnvironment('CLASS_MANAGER_API');
-    if (configured.isNotEmpty) return configured;
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8080';
-    }
-    return 'http://127.0.0.1:8080';
-  }
+  static const baseUrl = String.fromEnvironment(
+    'CLASS_MANAGER_API',
+    defaultValue: 'https://class-manager-borno18-api.onrender.com',
+  );
 
   Future<Record> send(
     String path, {

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'degree_data.dart';
 import 'server_widgets.dart';
+import 'support_note.dart';
 
 Widget birthDateEntry(ValueChanged<String> save) {
   return textEntry(
@@ -56,7 +58,11 @@ const recoveryCodeHint = Text(
   'Choose a private code with both letters and numbers, or leave it blank for Classync to generate one.',
 );
 
-Future<void> showRecoveryCode(BuildContext context, String code) {
+Future<void> showRecoveryCode(
+  BuildContext context,
+  String code, {
+  bool cr = false,
+}) {
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -67,8 +73,10 @@ Future<void> showRecoveryCode(BuildContext context, String code) {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Keep this code somewhere private. You’ll need it with your date of birth to reset your password.',
+          Text(
+            cr
+                ? 'Save this private code. You need it with your department and session to reset your CR password. Any previous code has expired.'
+                : 'Keep this code somewhere private. You’ll need it with your date of birth to reset your password.',
           ),
           const SizedBox(height: 12),
           SelectableText(code),
@@ -124,34 +132,54 @@ Future<void> setUpRecovery(BuildContext context, Account account) async {
   }
 }
 
-Future<void> resetStudentPassword(BuildContext context, Api api) async {
+Future<void> resetPassword(
+  BuildContext context,
+  Api api, {
+  required bool cr,
+}) async {
   final fields = <String, dynamic>{};
   String? code;
   final saved = await editOnServer(
     context,
-    title: 'Reset student password',
+    title: cr ? 'Reset CR password' : 'Reset student password',
     action: 'Reset password',
     children: [
-      const Text(
-        'Use the recovery code you saved. If you haven’t set up recovery, contact support.',
+      Text(
+        cr
+            ? 'Use your saved CR recovery code. If you have no code, contact $supportEmail. Never send your password or code.'
+            : 'Use the recovery code you saved. If you haven’t set up recovery, contact support.',
       ),
       const SizedBox(height: 12),
-      textEntry(
-        'Registration number',
-        (value) => fields['registration'] = value,
-        keyboard: TextInputType.number,
-      ),
-      birthDateEntry((value) => fields['birth_date'] = value),
+      if (cr) ...[
+        dropdownEntry('Department', {
+          for (final department in departments) department: department,
+        }, saved: (value) => fields['department'] = value),
+        textEntry(
+          'Session (2022-23 format)',
+          (value) => fields['session'] = value,
+          validator: (value) => validSession(value?.trim())
+              ? null
+              : 'Use consecutive years like 2022-23.',
+        ),
+      ] else ...[
+        textEntry(
+          'Registration number',
+          (value) => fields['registration'] = value,
+          keyboard: TextInputType.number,
+        ),
+        birthDateEntry((value) => fields['birth_date'] = value),
+      ],
       textEntry(
         'Recovery code',
         (value) => fields['recovery_code'] = value,
         password: true,
       ),
-      recoveryCodeChoice(
-        fields,
-        key: 'new_recovery_code',
-        label: 'New recovery code (optional)',
-      ),
+      if (!cr)
+        recoveryCodeChoice(
+          fields,
+          key: 'new_recovery_code',
+          label: 'New recovery code (optional)',
+        ),
       textEntry(
         'New password',
         (value) => fields['new_password'] = value,
@@ -161,7 +189,7 @@ Future<void> resetStudentPassword(BuildContext context, Api api) async {
     ],
     save: () async {
       final result = await api.send(
-        '/student/reset-password',
+        cr ? '/cr/reset-password' : '/student/reset-password',
         method: 'POST',
         fields: fields,
       );
@@ -170,7 +198,7 @@ Future<void> resetStudentPassword(BuildContext context, Api api) async {
     },
   );
   if (!saved || !context.mounted) return;
-  if (code != null) await showRecoveryCode(context, code!);
+  if (code != null) await showRecoveryCode(context, code!, cr: cr);
   if (context.mounted) {
     showMessage(context, 'Password reset. Log in with your new password.');
   }

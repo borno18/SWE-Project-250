@@ -116,6 +116,18 @@ class _LoginScreenState extends State<LoginScreen> {
   bool saving = false;
   String? error;
 
+  String get endpoint {
+    if (widget.signup) return widget.cr ? '/signup/cr' : '/signup';
+    return widget.cr ? '/login/cr' : '/login/student';
+  }
+
+  String get title {
+    if (widget.signup) {
+      return widget.cr ? 'Create CR account' : 'Create student account';
+    }
+    return widget.cr ? 'CR login' : 'Student login';
+  }
+
   Future<void> submit() async {
     if (saving || !form.currentState!.validate()) return;
     form.currentState!.save();
@@ -125,17 +137,6 @@ class _LoginScreenState extends State<LoginScreen> {
       saving = true;
     });
     try {
-      final String endpoint;
-      if (widget.cr && widget.signup) {
-        endpoint = '/signup/cr';
-      } else if (widget.cr) {
-        endpoint = '/login/cr';
-      } else if (widget.signup) {
-        endpoint = '/signup';
-      } else {
-        endpoint = '/login/student';
-      }
-
       final data = await widget.api.send(
         endpoint,
         method: 'POST',
@@ -143,7 +144,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!mounted) return;
       final recoveryCode = data['recovery_code'] as String?;
-      if (recoveryCode != null) await showRecoveryCode(context, recoveryCode);
+      if (recoveryCode != null) {
+        await showRecoveryCode(context, recoveryCode, cr: widget.cr);
+      }
       if (!mounted) return;
       final token = data['token'] as String;
       final role = data['role'] as String;
@@ -215,30 +218,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final String title;
-    if (widget.signup && widget.cr) {
-      title = 'Create CR account';
-    } else if (widget.signup) {
-      title = 'Create student account';
-    } else if (widget.cr) {
-      title = 'CR login';
-    } else {
-      title = 'Student login';
-    }
-
+    final studentSignup = widget.signup && !widget.cr;
+    final crSignup = widget.signup && widget.cr;
     final departmentOptions = {
       for (final department in departments) department: department,
     };
     final semesterOptions = {for (final term in semesters) term: term};
 
-    final String submitLabel;
-    if (saving) {
-      submitLabel = 'Please wait…';
-    } else if (widget.signup) {
-      submitLabel = 'Create account';
-    } else {
-      submitLabel = 'Log in';
-    }
+    final submitLabel = widget.signup ? 'Create account' : 'Log in';
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -254,7 +241,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.signup && !widget.cr)
+                    if (studentSignup)
                       input(
                         'Name',
                         'name',
@@ -279,7 +266,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         keyboard: TextInputType.number,
                       ),
                     if (widget.signup || widget.cr) ...[
-                      if (widget.cr && widget.signup)
+                      if (crSignup)
                         const Padding(
                           padding: EdgeInsets.only(bottom: 12),
                           child: Text(
@@ -300,14 +287,14 @@ class _LoginScreenState extends State<LoginScreen> {
                           return 'Use consecutive years like 2022-23.';
                         },
                       ),
-                      if (widget.cr && widget.signup)
+                      if (crSignup)
                         dropdownEntry(
                           'Current semester',
                           semesterOptions,
                           saved: (value) => fields['semester'] = value,
                         ),
                     ],
-                    if (widget.signup && !widget.cr) ...[
+                    if (studentSignup) ...[
                       birthDateEntry((value) => fields['birth_date'] = value),
                       recoveryCodeHint,
                       const SizedBox(height: 8),
@@ -333,13 +320,17 @@ class _LoginScreenState extends State<LoginScreen> {
                         minimumSize: const Size.fromHeight(48),
                       ),
                       onPressed: saving ? null : submit,
-                      child: Text(submitLabel),
+                      child: Text(saving ? 'Please wait…' : submitLabel),
                     ),
-                    if (!widget.signup && !widget.cr)
+                    if (!widget.signup)
                       TextButton(
                         onPressed: saving
                             ? null
-                            : () => resetStudentPassword(context, widget.api),
+                            : () => resetPassword(
+                                context,
+                                widget.api,
+                                cr: widget.cr,
+                              ),
                         child: const Text('Forgot password?'),
                       ),
                     if (!widget.signup)

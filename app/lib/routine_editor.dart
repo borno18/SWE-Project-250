@@ -78,30 +78,34 @@ class _RoutineDraftState extends State<RoutineDraft> {
   String? scheduleError() {
     if (slots.length > 60) return 'A routine can have up to 60 weekly classes.';
     final ordered = [...slots]..sort(compareSlots);
-    Record? previous;
+    int? previousDay;
+    var previousEnd = 0;
     for (final row in ordered) {
+      final weekday = row['weekday'] as int;
       final start = minutesOf(row['time']);
       final end = minutesOf(row['end_time']);
       final course = courses[row['course_id']]?['code'];
       if (start == null || end == null || end <= start) {
-        return 'Set a valid start and end time for $course on ${weekdays[row['weekday'] as int]}.';
+        return 'Set a valid start and end time for $course on ${weekdays[weekday]}.';
       }
-      if (previous != null &&
-          previous['weekday'] == row['weekday'] &&
-          start < minutesOf(previous['end_time'])!) {
-        return '${weekdays[row['weekday'] as int]} has overlapping classes at ${row['time']}.';
+      if (weekday == previousDay && start < previousEnd) {
+        return '${weekdays[weekday]} has overlapping classes at ${row['time']}.';
       }
-      previous = row;
+      previousDay = weekday;
+      previousEnd = end;
     }
     return null;
   }
 
-  Future<void> preview() async {
+  bool validateSchedule() {
     final problem = scheduleError();
-    if (problem != null) {
-      setState(() => error = problem);
-      return;
-    }
+    if (problem == null) return true;
+    setState(() => error = problem);
+    return false;
+  }
+
+  Future<void> preview() async {
+    if (!validateSchedule()) return;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -121,11 +125,7 @@ class _RoutineDraftState extends State<RoutineDraft> {
   }
 
   Future<void> publish() async {
-    final problem = scheduleError();
-    if (problem != null) {
-      setState(() => error = problem);
-      return;
-    }
+    if (!validateSchedule()) return;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -415,7 +415,7 @@ class _RoutineImportState extends State<RoutineImport> {
 List<Record> parseRoutineSheet(String text, Map<int, Record> courses) {
   String normalizeCode(String code) =>
       code.toUpperCase().replaceAll(RegExp(r'\s+'), '');
-  final ids = {
+  final courseIds = {
     for (final entry in courses.entries)
       normalizeCode(entry.value['code'] as String): entry.key,
   };
@@ -431,12 +431,14 @@ List<Record> parseRoutineSheet(String text, Map<int, Record> courses) {
         'Row $line needs Day, Course code, Start time, End time, Room, and an optional Instructor.',
       );
     }
+    final [dayName, code, startTime, endTime, room, ...optional] = cells;
+    final instructor = optional.isEmpty ? '' : optional.first;
     final day = weekdays.indexWhere(
-      (day) => day.toLowerCase() == cells[0].toLowerCase(),
+      (day) => day.toLowerCase() == dayName.toLowerCase(),
     );
-    final courseId = ids[normalizeCode(cells[1])];
-    final start = minutesOf(cells[2]);
-    final end = minutesOf(cells[3]);
+    final courseId = courseIds[normalizeCode(code)];
+    final start = minutesOf(startTime);
+    final end = minutesOf(endTime);
     if (day < 0) throw FormatException('Row $line has an unknown weekday.');
     if (courseId == null) {
       throw FormatException('Row $line has a course outside this semester.');
@@ -446,16 +448,15 @@ List<Record> parseRoutineSheet(String text, Map<int, Record> courses) {
         'Row $line needs a valid start and end time in HH:MM format.',
       );
     }
-    final instructor = cells.length == 6 ? cells[5] : '';
-    if (cells[4].isEmpty || cells[4].length > 120 || instructor.length > 40) {
+    if (room.isEmpty || room.length > 120 || instructor.length > 40) {
       throw FormatException('Check the room and instructor in row $line.');
     }
     result.add({
       'weekday': day,
       'course_id': courseId,
-      'time': cells[2],
-      'end_time': cells[3],
-      'room': cells[4],
+      'time': startTime,
+      'end_time': endTime,
+      'room': room,
       'instructor': instructor,
     });
   }
@@ -514,6 +515,38 @@ class RoutineGrid extends StatelessWidget {
       if (endHour > lastHour) lastHour = endHour;
     }
 
+    Widget classBlock(Record slot) {
+      final code = courses[slot['course_id']]?['code'];
+      final start = minutesOf(slot['time'])!;
+      final end = minutesOf(slot['end_time'])!;
+      return Positioned(
+        left: (start / 60 - firstHour) * hourWidth,
+        width: (end - start) * hourWidth / 60,
+        top: 3,
+        bottom: 3,
+        child: Tooltip(
+          message: '$code · ${slotDetails(slot)}',
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: colors.secondaryContainer,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: colors.surface),
+            ),
+            child: Text(
+              '$code\n${slot['instructor'] ?? ''} · ${slot['room']}',
+              overflow: TextOverflow.ellipsis,
+              maxLines: 3,
+              style: TextStyle(
+                color: colors.onSecondaryContainer,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return SingleChildScrollView(
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -553,40 +586,7 @@ class RoutineGrid extends StatelessWidget {
                             ),
                           ),
                         for (final slot in slots)
-                          if (slot['weekday'] == day)
-                            Positioned(
-                              left:
-                                  (minutesOf(slot['time'])! / 60 - firstHour) *
-                                  hourWidth,
-                              width:
-                                  (minutesOf(slot['end_time'])! -
-                                      minutesOf(slot['time'])!) *
-                                  hourWidth /
-                                  60,
-                              top: 3,
-                              bottom: 3,
-                              child: Tooltip(
-                                message:
-                                    '${courses[slot['course_id']]?['code']} · ${slotDetails(slot)}',
-                                child: Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: colors.secondaryContainer,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: colors.surface),
-                                  ),
-                                  child: Text(
-                                    '${courses[slot['course_id']]?['code']}\n${slot['instructor'] ?? ''} · ${slot['room']}',
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 3,
-                                    style: TextStyle(
-                                      color: colors.onSecondaryContainer,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                          if (slot['weekday'] == day) classBlock(slot),
                       ],
                     ),
                   ),

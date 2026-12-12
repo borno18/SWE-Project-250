@@ -154,7 +154,7 @@ Flutter app field error দ্রুত দেখাতে পারে। অ�
 ## ৪। বিল্ড, পরীক্ষা ও সীমাবদ্ধতা
 
 **৪৮। Emulator-এ localhost-এর বদলে 10.0.2.2 কেন আছে?**\
-Android emulator-এর localhost হলো emulator নিজে। স্ট্যান্ডার্ড Android emulator-এ 10.0.2.2 দিয়ে host কম্পিউটারের loopback-এ যাওয়া যায়। বিতরণের APK-তে build-এর সময় CLASS_MANAGER_API দিয়ে live HTTPS URL দেওয়া হয়।
+Android emulator-এর localhost হলো emulator নিজে। স্থানীয় সার্ভার পরীক্ষা করতে CLASS_MANAGER_API দিয়ে 10.0.2.2 ঠিকানা দিলে emulator থেকে কম্পিউটারের সার্ভারে যাওয়া যায়। ডিফল্টভাবে অ্যাপটি লাইভ HTTPS API ব্যবহার করে।
 
 **৪৯। /health 200 এলে কী প্রমাণ হয়?**\
 HTTP endpoint সাড়া দিয়েছে এবং PostgreSQL-এ query সফল হয়েছে। এতে signup, login, enrollment ও UI আলাদাভাবে পরীক্ষা হয়ে যায় না।

@@ -6,6 +6,7 @@ import 'degree_data.dart';
 import 'manage_course_screen.dart';
 import 'routine_editor.dart';
 import 'server_widgets.dart';
+import 'student_recovery.dart' show showRecoveryCode;
 import 'support_note.dart';
 
 Map<String, String> _semesterChoices(Iterable<String> values) => {
@@ -50,27 +51,45 @@ class CrDashboard extends StatelessWidget {
     return null;
   }
 
-  Future<void> changePassword(BuildContext context) async {
+  Future<void> managePassword(
+    BuildContext context, {
+    required bool changePassword,
+  }) async {
+    String? code;
     final fields = <String, dynamic>{};
     final saved = await editOnServer(
       context,
-      title: 'Change password',
+      title: changePassword ? 'Change password' : 'Set up password recovery',
       children: [
+        const Text(
+          'This will generate a new CR recovery code and invalidate the old one.',
+        ),
+        const SizedBox(height: 12),
         textEntry(
           'Current password',
           (value) => fields['current_password'] = value,
           password: true,
         ),
-        textEntry(
-          'New password',
-          (value) => fields['new_password'] = value,
-          password: true,
-          validator: validateNewPassword,
-        ),
+        if (changePassword)
+          textEntry(
+            'New password',
+            (value) => fields['new_password'] = value,
+            password: true,
+            validator: validateNewPassword,
+          ),
       ],
-      save: () => account.post('/cr/password', fields),
+      save: () async {
+        final path = changePassword ? '/cr/password' : '/cr/recovery';
+        final result = await account.post(path, fields);
+        code = result['recovery_code'] as String?;
+        return result;
+      },
     );
-    if (saved && context.mounted) showMessage(context, 'Password changed.');
+    if (!saved || !context.mounted) return;
+    if (code != null) await showRecoveryCode(context, code!, cr: true);
+    if (changePassword && context.mounted) {
+      showMessage(context, 'Password changed.');
+    }
   }
 
   @override
@@ -133,8 +152,12 @@ class CrDashboard extends StatelessWidget {
               child: const Text('Change current semester'),
             ),
             TextButton(
-              onPressed: () => changePassword(context),
+              onPressed: () => managePassword(context, changePassword: true),
               child: const Text('Change password'),
+            ),
+            TextButton(
+              onPressed: () => managePassword(context, changePassword: false),
+              child: const Text('Set up password recovery'),
             ),
             if (!comingSoon &&
                 courses.any((course) => course['semester'] == currentSemester))

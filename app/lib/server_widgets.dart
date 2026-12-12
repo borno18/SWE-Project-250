@@ -53,12 +53,9 @@ class _ServerViewState extends State<ServerView> {
         if (snapshot.hasError &&
             snapshot.connectionState == ConnectionState.done) {
           final error = snapshot.error;
-          final String message;
-          if (error is ApiError) {
-            message = error.message;
-          } else {
-            message = 'Could not load this page.';
-          }
+          final message = error is ApiError
+              ? error.message
+              : 'Could not load this page.';
           final body = Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -68,17 +65,11 @@ class _ServerViewState extends State<ServerView> {
               ],
             ),
           );
-          if (widget.errorShell != null) {
-            return widget.errorShell!(body);
-          }
-          return body;
+          return widget.errorShell?.call(body) ?? body;
         }
         if (snapshot.hasData) return widget.builder(snapshot.data!, refresh);
         const spinner = Center(child: CircularProgressIndicator());
-        if (widget.errorShell != null) {
-          return widget.errorShell!(spinner);
-        }
-        return spinner;
+        return widget.errorShell?.call(spinner) ?? spinner;
       },
     );
   }

@@ -118,15 +118,18 @@ class RoutineScreen extends StatelessWidget {
     }
 
     for (var dayIndex = 0; dayIndex < weekdays.length; dayIndex++) {
-      final dayClasses = weeklyClasses
-          .where((row) => row['weekday'] == dayIndex)
-          .toList();
+      final dayClasses =
+          weeklyClasses.where((row) => row['weekday'] == dayIndex).toList()
+            ..sort(
+              (a, b) => (a['time'] as String).compareTo(b['time'] as String),
+            );
       if (dayClasses.isEmpty) continue;
 
       items.add(
         ExpansionTile(
           title: Text(weekdays[dayIndex]),
           initiallyExpanded: true,
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final row in dayClasses)
               UpdateTile(update: row, showCourse: true),

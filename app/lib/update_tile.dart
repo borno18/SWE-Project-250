@@ -30,6 +30,48 @@ class UpdateTile extends StatelessWidget {
     if (context.mounted) showMessage(context, 'Could not open the link.');
   }
 
+  Widget kindBadge(ThemeData theme, String kind, String kindLabel) {
+    final (icon, color) = switch (kind) {
+      'exam' => (Icons.quiz_outlined, Colors.red),
+      'assignment' => (Icons.assignment_outlined, Colors.orange),
+      'class' => (Icons.event_outlined, Colors.blue),
+      'weekly' => (Icons.calendar_today_outlined, Colors.teal),
+      'notice' => (Icons.campaign_outlined, Colors.purple),
+      _ => (Icons.notifications_none, Colors.blueGrey),
+    };
+    final dark = theme.brightness == Brightness.dark;
+    final foreground = dark
+        ? color.shade100
+        : Color.lerp(color.shade900, Colors.black, 0.28)!;
+    final background = Color.alphaBlend(
+      color.shade400.withValues(alpha: dark ? 0.18 : 0.13),
+      theme.colorScheme.surface,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: foreground),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              kindLabel,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final kind = update['kind'] as String;
@@ -53,37 +95,14 @@ class UpdateTile extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
-    final (icon, color) = switch (kind) {
-      'exam' => (Icons.quiz_outlined, Colors.red),
-      'assignment' => (Icons.assignment_outlined, Colors.orange),
-      'class' => (Icons.event_outlined, Colors.blue),
-      'weekly' => (Icons.calendar_today_outlined, Colors.teal),
-      'notice' => (Icons.campaign_outlined, Colors.purple),
-      _ => (Icons.notifications_none, Colors.blueGrey),
-    };
-    final dark = theme.brightness == Brightness.dark;
-    final foreground = dark
-        ? color.shade100
-        : Color.lerp(color.shade900, Colors.black, 0.28)!;
-    final background = Color.alphaBlend(
-      color.shade400.withValues(alpha: dark ? 0.18 : 0.13),
-      theme.colorScheme.surface,
-    );
     final kindLabel = updateKinds[kind] ?? 'Update';
 
-    final Object? day;
-    if (kind == 'weekly') {
-      day = weekdays[update['weekday'] as int];
-    } else {
-      day = update['date'];
-    }
-    final endTime = update['end_time'] as String?;
-    final String time;
-    if (endTime == null) {
-      time = '${update['time']}';
-    } else {
-      time = '${update['time']}–$endTime';
-    }
+    final day = kind == 'weekly'
+        ? weekdays[update['weekday'] as int]
+        : update['date'];
+    final start = update['time'];
+    final end = update['end_time'] as String?;
+    final time = end == null ? '$start' : '$start–$end';
     final instructor = update['instructor'] as String?;
     final room = update['room'] as String?;
     final location = [
@@ -110,32 +129,7 @@ class UpdateTile extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: background,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, size: 16, color: foreground),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          kindLabel,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: foreground,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                kindBadge(theme, kind, kindLabel),
                 if (trailing != null) trailing!,
               ],
             ),

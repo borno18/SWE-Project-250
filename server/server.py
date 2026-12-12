@@ -39,7 +39,7 @@ def db():
 
 
 def rows(sql, *values):
-    return [dict(row) for row in db().execute(sql, values)]
+    return db().execute(sql, values).fetchall()
 
 
 def body():
@@ -148,6 +148,12 @@ def create_app(database=None):
     def api_error(error):
         return {'error': error.description}, error.code
 
+    def password_matches(account, password):
+        # Check a dummy hash too so a missing account takes about as long.
+        stored_hash = account['password_hash'] if account else missing_user_hash
+        matches = check_password_hash(stored_hash, password)
+        return account is not None and matches
+
     def new_recovery(date_of_birth, chosen_code):
         if chosen_code is not None:
             return {}, generate_password_hash(f'{date_of_birth}:{chosen_code}')
@@ -196,7 +202,7 @@ def create_app(database=None):
             account = db().execute(
                 'SELECT password_hash FROM students WHERE registration = %s FOR SHARE', (registration,),
             ).fetchone()
-            if not check_password_hash(account['password_hash'] if account else missing_user_hash, password) or not account:
+            if not password_matches(account, password):
                 abort(401, 'Check your registration number and password.')
             return new_login('student', registration)
 
@@ -271,9 +277,11 @@ def create_app(database=None):
                 (department, session),
             ).fetchone()
             cohort_id = cohort['id']
+            code = secrets.token_hex(16)
             claimed = db().execute(
-                'INSERT INTO cr_accounts (cohort_id, password_hash) VALUES (%s, %s) ON CONFLICT DO NOTHING',
-                (cohort_id, password_hash),
+                '''INSERT INTO cr_accounts (cohort_id, password_hash, recovery_hash)
+                   VALUES (%s, %s, %s) ON CONFLICT DO NOTHING''',
+                (cohort_id, password_hash, token_hash(code)),
             ).rowcount
             if not claimed:
                 abort(409, 'This department and session already have a CR account.')
@@ -284,7 +292,8 @@ def create_app(database=None):
                    ON CONFLICT DO NOTHING""",
                 (cohort_id, department),
             )
-            return new_login('cr', cohort_id=cohort_id), 201
+            login = new_login('cr', cohort_id=cohort_id)
+            return {**login, 'recovery_code': code}, 201
 
     @app.post('/login/cr')
     @limiter.limit('12/minute')
@@ -299,7 +308,7 @@ def create_app(database=None):
                    WHERE h.department = %s AND h.session = %s FOR SHARE OF a""",
                 (department, session),
             ).fetchone()
-            if not check_password_hash(account['password_hash'] if account else missing_user_hash, password) or not account:
+            if not password_matches(account, password):
                 abort(401, 'Check your department, session, and password.')
             return new_login('cr', cohort_id=account['cohort_id'])
 
@@ -307,6 +316,53 @@ def create_app(database=None):
     @require()
     def session_info():
         return {'role': g.login['role']}
+
+    @app.post('/cr/recovery')
+    @require('cr')
+    @limiter.limit('6/minute')
+    def set_cr_recovery():
+        current = password_field(body(), 'current_password')
+        cohort_id = g.login['cr_cohort_id']
+        with db().transaction():
+            account = db().execute(
+                'SELECT password_hash FROM cr_accounts WHERE cohort_id = %s FOR UPDATE', (cohort_id,),
+            ).fetchone()
+            if not password_matches(account, current):
+                abort(400, 'Check your current password.')
+            code = secrets.token_hex(16)
+            db().execute(
+                'UPDATE cr_accounts SET recovery_hash = %s WHERE cohort_id = %s',
+                (token_hash(code), cohort_id),
+            )
+        return {'recovery_code': code}
+
+    @app.post('/cr/reset-password')
+    @limiter.limit('6/minute')
+    def reset_cr_password():
+        data = body()
+        department, session = department_session(data)
+        code = field(data, 'recovery_code', 'recovery code', 32).lower()
+        password = password_field(data, 'new_password', minimum=8)
+        if password.strip().lower() == code:
+            abort(400, 'Choose a password different from your recovery code.')
+        with db().transaction():
+            account = db().execute(
+                '''SELECT a.cohort_id, a.recovery_hash FROM cr_accounts a
+                   JOIN cohorts h ON h.id = a.cohort_id
+                   WHERE h.department = %s AND h.session = %s FOR UPDATE OF a''',
+                (department, session),
+            ).fetchone()
+            stored_hash = account['recovery_hash'] if account else None
+            if not stored_hash or not hmac.compare_digest(stored_hash, token_hash(code)):
+                abort(401, 'Check your department, session, and recovery code.')
+            cohort_id = account['cohort_id']
+            replacement = secrets.token_hex(16)
+            db().execute(
+                'UPDATE cr_accounts SET password_hash = %s, recovery_hash = %s WHERE cohort_id = %s',
+                (generate_password_hash(password), token_hash(replacement), cohort_id),
+            )
+            db().execute('DELETE FROM logins WHERE cr_cohort_id = %s', (cohort_id,))
+        return {'ok': True, 'recovery_code': replacement}
 
     @app.post('/cr/password')
     @require('cr')
@@ -324,15 +380,16 @@ def create_app(database=None):
             ).fetchone()
             if not check_password_hash(account['password_hash'], current):
                 abort(400, 'Check your current password.')
+            code = secrets.token_hex(16)
             db().execute(
-                'UPDATE cr_accounts SET password_hash = %s WHERE cohort_id = %s',
-                (generate_password_hash(proposed), cohort_id),
+                'UPDATE cr_accounts SET password_hash = %s, recovery_hash = %s WHERE cohort_id = %s',
+                (generate_password_hash(proposed), token_hash(code), cohort_id),
             )
             db().execute(
                 'DELETE FROM logins WHERE cr_cohort_id = %s AND token_hash <> %s',
                 (cohort_id, g.login['token_hash']),
             )
-        return {'ok': True}
+        return {'ok': True, 'recovery_code': code}
 
     @app.post('/logout')
     @require()
@@ -345,10 +402,10 @@ def create_app(database=None):
     @require('student')
     def student_home():
         registration = g.login['registration']
-        profile = dict(db().execute(
+        profile = db().execute(
             'SELECT registration, name, department, session FROM students WHERE registration = %s',
             (registration,),
-        ).fetchone())
+        ).fetchone()
         cohort = db().execute('SELECT id, semester FROM cohorts WHERE department = %s AND session = %s',
                               (profile['department'], profile['session'])).fetchone()
         if profile['department'] != 'SWE':
@@ -455,18 +512,19 @@ def create_app(database=None):
                            cohort['id'], cohort['semester'])
             if not courses:
                 abort(400, 'No courses are available in the current semester.')
-            slots = routine_slots(data, {course['id']: course['code'] for course in courses})
+            course_codes = {course['id']: course['code'] for course in courses}
+            slots = routine_slots(data, course_codes)
             db().execute(
                 """DELETE FROM updates USING courses c
                    WHERE updates.course_id = c.id AND updates.kind = 'weekly'
                    AND c.cohort_id = %s AND c.semester = %s""",
                 (cohort['id'], cohort['semester']),
             )
-            for weekday, start, end, course_id, room, instructor, title in slots:
+            for slot in slots:
                 db().execute(
                     """INSERT INTO updates (course_id, kind, title, weekday, time, end_time, room, instructor)
                        VALUES (%s, 'weekly', %s, %s, %s, %s, %s, %s)""",
-                    (course_id, title, weekday, start, end, room, instructor),
+                    (slot.course_id, slot.title, slot.weekday, slot.start, slot.end, slot.room, slot.instructor),
                 )
         return {'ok': True}
 
@@ -489,7 +547,7 @@ def create_app(database=None):
             course_id,
         )
         updates = rows('SELECT * FROM updates WHERE course_id = %s ORDER BY id DESC', course_id)
-        return {'course': dict(course), 'members': members, 'updates': updates}
+        return {'course': course, 'members': members, 'updates': updates}
 
     @app.post('/cr/courses/<int:course_id>/code')
     @require('cr')
@@ -532,8 +590,9 @@ def create_app(database=None):
             lock_cr_cohort()
             db().execute(
                 '''INSERT INTO updates (course_id, kind, title, date, time, room, weekday, category, url)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)''',
-                (course_id, *values),
+                   VALUES (%(course_id)s, %(kind)s, %(title)s, %(date)s, %(time)s,
+                           %(room)s, %(weekday)s, %(category)s, %(url)s)''',
+                {'course_id': course_id, **values},
             )
         return {'ok': True}, 201
 
@@ -545,12 +604,13 @@ def create_app(database=None):
         with db().transaction():
             lock_cr_cohort()
             changed = db().execute(
-                '''UPDATE updates SET kind = %s, title = %s, date = %s, time = %s,
-                     room = %s, weekday = %s, category = %s, url = %s,
-                     end_time = CASE WHEN %s = 'weekly' AND end_time > %s THEN end_time END,
-                     instructor = CASE WHEN %s = 'weekly' THEN instructor END
-                     WHERE course_id = %s AND id = %s''',
-                (*values, values[0], values[3], values[0], course_id, update_id),
+                '''UPDATE updates SET kind = %(kind)s, title = %(title)s, date = %(date)s,
+                     time = %(time)s, room = %(room)s, weekday = %(weekday)s,
+                     category = %(category)s, url = %(url)s,
+                     end_time = CASE WHEN %(kind)s = 'weekly' AND end_time > %(time)s THEN end_time END,
+                     instructor = CASE WHEN %(kind)s = 'weekly' THEN instructor END
+                   WHERE course_id = %(course_id)s AND id = %(update_id)s''',
+                {'course_id': course_id, 'update_id': update_id, **values},
             ).rowcount
         if not changed:
             abort(404, 'Update not found.')
