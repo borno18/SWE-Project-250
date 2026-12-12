@@ -28,7 +28,7 @@ Classync একই ব্যাচের শিক্ষার্থী ও শ�
 অ্যাপ চালু → saved token থাকলে GET /session
             ├─ Student → Dashboard | Courses | Curriculum | Menu
             │                        └─ অনুমোদিত কোর্স → আপডেট ও রিসোর্স
-            │                                             Menu → Routine / CGPA / Profile
+            │                                             Menu → Routine / Profile
             ├─ CR → CR dashboard → Manage course → Code / Members / Updates
             └─ নতুন সাইন-ইন → Welcome → Student login / CR login → Create new account
 ~~~
@@ -44,7 +44,6 @@ Classync একই ব্যাচের শিক্ষার্থী ও শ�
 | Enrolled course | StudentScreen.open(), CourseUpdates.build(), UpdateTile.build() / openLink() | home response থেকে course_id অনুযায়ী আপডেট। Teacher’s resources ও Student notes আলাদা তালিকা |
 | Curriculum / Coming soon | curriculumPage(), comingSoonPage() | কোর্স কোড, নাম ও ক্রেডিট সেমিস্টারভিত্তিক ExpansionTile-এ |
 | Menu / Class routine | menu(), open(), RoutineScreen.build() | বর্তমান সেমিস্টারের সাপ্তাহিক ও তারিখভিত্তিক ক্লাস আলাদা করে |
-| Menu / Estimated CGPA | CgpaScreen.numberField(), calculate() | ইনপুট যাচাই ও ক্রেডিট-ওজনযুক্ত হিসাব ফোনে হয় |
 | Menu / Profile / Dark mode | menu(), open(), changeTheme() | প্রোফাইল home response থেকে আসে। থিমের পছন্দ স্থানীয়ভাবে জমা হয় |
 | CR dashboard | CrDashboard.build(), changeSemester(), changePassword() | /cr/home, /cr/semester, /cr/password। চলতি সেমিস্টারের গ্রুপ প্রথমে খোলা |
 | Manage course / Generate বা Replace code | ManageCourseScreen.build(), action() | /cr/courses/{id} থেকে তালিকা। /code-এ POST দিয়ে নতুন কোড |
@@ -58,7 +57,7 @@ Classync একই ব্যাচের শিক্ষার্থী ও শ�
 - [main.dart](../app/lib/main.dart)-এ saveLogin() টোকেন জমা দিয়ে active account সেট করে। restoreLogin() 401 পেলে টোকেন সরায়। অন্য API error হলে retry বা অন্য অ্যাকাউন্ট ব্যবহারের সুযোগ দেয়। dispose() নিজের তৈরি HTTP client বন্ধ করে।
 - [api.dart](../app/lib/api.dart)-এ Record হলো String key-যুক্ত JSON map-এর type alias। records() response-এর list-কে record তালিকা হিসেবে পড়ে। Api.send() URL, JSON body, Bearer header, timeout ও error message সামলায়। Account.get(), post(), delete() একই নিয়মে টোকেন যোগ করে।
 - [server_widgets.dart](../app/lib/server_widgets.dart)-এ ServerView.initState() প্রয়োজন হলে resume listener বসায়, dispose() তা সরায়, refresh() নতুন Future সেট করে এবং build() FutureBuilder-এ loading, data বা retry দেখায়। StudentScreen resume ও tab বদলালেও refresh করে। ServerForm.submit() validate ও save করে, কাজ চলার সময় duplicate submit আটকে রাখে এবং ব্যর্থ হলে ফর্মেই error দেখায়। textEntry() ও dropdownEntry() একই ধরনের ফিল্ড তৈরি করে। showMessage() SnackBar দেখায়।
-- [degree_data.dart](../app/lib/degree_data.dart)-এ department, semester, weekday, update type ও resource section-এর label, validSession() এবং CGPA হিসাবের Course class আছে। পূর্ণ curriculum ডেটাবেসের catalog থেকে আসে।
+- [degree_data.dart](../app/lib/degree_data.dart)-এ department, semester, weekday, update type ও resource section-এর label এবং validSession() আছে। পূর্ণ curriculum ডেটাবেসের catalog থেকে আসে।
 - [app_theme.dart](../app/lib/app_theme.dart)-এ appTheme(), SectionHeading ও SummaryCard একই থিম, শিরোনাম ও তথ্যকার্ড বিভিন্ন স্ক্রিনে ব্যবহার করতে দেয়। [support_note.dart](../app/lib/support_note.dart)-এ সহায়তা বার্তাটি এক জায়গায় লেখা।
 
 ## ৩। Backend route ও সহায়ক ফাংশন
@@ -123,11 +122,10 @@ new_login() random token তৈরি করে, মেয়াদোত্তী�
 - একটি batch প্রথম যে CR account খোলে সে claim করতে পারে। পরিচয় যাচাইয়ের আলাদা admin approval নেই। ক্লাসের ডেমোতে বিদ্যমান demo CR বা অনুমোদিত test batch ব্যবহার করা ভালো।
 - ServerView-তে ভবিষ্যৎ ফলাফল state-এ রাখায় প্রতিটি build-এ নতুন HTTP request শুরু হয় না। ডেটা refresh, app resume ও নির্দিষ্ট UI action-এ আবার আসে। Push notification বা পূর্ণ offline sync নেই।
 - Assignment deadline এবং schedule-এর সময় date ও time হিসেবে রাখা হয়। Dashboard ফোনের local time দিয়ে upcoming item বেছে নেয়। আলাদা time-zone conversion নেই।
-- CGPA চলতি কোর্সে নির্বাচিত grade, আগের CGPA এবং completed credits থেকে হিসাব করে। ফলাফল অনুমান, অফিসিয়াল transcript ডেটা নয়। যেমন, আগে ৬ ক্রেডিটে ৩.০০ এবং নতুন ২ ক্রেডিটে A+ হলে (৬ × ৩.০০ + ২ × ৪.০০) ÷ ৮ = ৩.২৫।
 
 ## ৭। চালানো ও যাচাই
 
 - app/ থেকে flutter pub get, flutter analyze এবং flutter test চালানো যায়। Android emulator-এ স্থানীয় API-এর fallback 10.0.2.2:8080। ফোনে বিতরণের release build-এ CLASS_MANAGER_API দিয়ে live HTTPS ঠিকানা দিতে হয়।
 - server/ থেকে API চালাতে server-only CLASS_MANAGER_DATABASE_URL এবং migration প্রয়োগ করা database লাগে। Integration test-এর জন্য CLASS_MANAGER_TEST_DATABASE_URL দিয়ে আলাদা পরীক্ষামূলক PostgreSQL দিন।
-- Flutter test-এ mock HTTP client দিয়ে session format, CR signup, student session restore, enrollment ও CGPA যাচাই করা হয়। Python integration test-এ signup ও restore, cohort সীমা, seed data এবং password change-এর পর অন্য session বাতিল হওয়া পরীক্ষা করা হয়।
-- বর্তমান release-এর /health পরীক্ষা DB query পর্যন্ত পৌঁছায়। এটি account signup, enrollment বা grade calculation-এর সব নিয়ম যাচাই করে না। পূর্ণ ডেমোর ধাপ [DEMO.md](../DEMO.md)-এ আছে।
+- Flutter test-এ mock HTTP client দিয়ে session format, CR signup, student session restore ও enrollment যাচাই করা হয়। Python integration test-এ signup ও restore, cohort সীমা, seed data এবং password change-এর পর অন্য session বাতিল হওয়া পরীক্ষা করা হয়।
+- বর্তমান release-এর /health পরীক্ষা DB query পর্যন্ত পৌঁছায়। এটি account signup বা enrollment-এর সব নিয়ম যাচাই করে না। পূর্ণ ডেমোর ধাপ [DEMO.md](../DEMO.md)-এ আছে।

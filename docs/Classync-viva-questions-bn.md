@@ -89,104 +89,98 @@ Student menu থেকে changeTheme() root state আপডেট করে। 
 **২৭। Token আর থিম একই জায়গায় রাখা হয়নি কেন?**\
 টোকেন দিয়ে API session ব্যবহার করা যায়, তাই Secure Storage-এ রাখা হয়। ডার্ক মোড একটি সাধারণ preference, তাই SharedPreferences যথেষ্ট।
 
-**২৮। CGPA-এর সূত্র এবং নমুনা বলুন।**\
-আগের CGPA × completed credits, সঙ্গে নির্বাচিত প্রতিটি কোর্সের grade point × credits যোগ করে মোট credits দিয়ে ভাগ। আগে ৬ credits-এ ৩.০০, পরে ২ credits-এ A+ হলে ২৬ ÷ ৮ = ৩.২৫। Skip করা course denominator-এও যায় না।
-
-**২৯। হিসাবের সময় ভুল data দিলে কী হবে?**\
-Negative/অসীম credit বা CGPA, ৪-এর বেশি current CGPA, grade নির্বাচন না করা কিংবা মোট credits শূন্য হলে UI error দেখায়। ফলে ভাগ বা ফলাফল দেখানোর আগে input যাচাই হয়।
-
 ## ৩। Flask API ও ডেটাবেস
 
-**৩০। APK কি সরাসরি PostgreSQL-এ যায়?**\
+**২৮। APK কি সরাসরি PostgreSQL-এ যায়?**\
 ফোন Render-এর Flask API-তে HTTPS request করে। Flask Psycopg দিয়ে Supabase PostgreSQL-এ যায়। Connection string সার্ভারে থাকে। APK-তে API ঠিকানা থাকে।
 
-**৩১। Flask route-এর ওপর require() কী করে?**\
+**২৯। Flask route-এর ওপর require() কী করে?**\
 Authorization header থেকে Bearer token নেয়, SHA-256 hash করে logins-এ খোঁজে, মেয়াদ ও প্রয়োজনীয় role পরীক্ষা করে। বৈধ হলে g.login-এ identity পাওয়া যায়।
 
-**৩২। 400, 401, 403, 404, 409 ও 429 কখন আসে?**\
+**৩০। 400, 401, 403, 404, 409 ও 429 কখন আসে?**\
 400 ভুল input বা code। 401 ভুল login বা শেষ হয়ে যাওয়া token। 403 ভুল role। 404 নির্দিষ্ট batch-এর বাইরে থাকা course বা আর না থাকা row। 409 duplicate account বা enrollment। 429 rate limit অতিক্রম করলে।
 
-**৩৩। Password আর token-এর hash কীভাবে আলাদা?**\
+**৩১। Password আর token-এর hash কীভাবে আলাদা?**\
 Password-এর জন্য Werkzeug-এর password hashing ও verification আছে। Server নিজেই উচ্চ entropy-র random token বানিয়ে তার SHA-256 hash রাখে। Client মূল token পায় এবং HTTPS-এ পাঠায়।
 
-**৩৪। Session কতক্ষণ থাকে? Logout করলে কী হয়?**\
+**৩২। Session কতক্ষণ থাকে? Logout করলে কী হয়?**\
 Server session-এর মেয়াদ ১২ ঘণ্টা। Logout স্থানীয় token সরিয়ে /logout কল করে সার্ভারের row মুছতে চেষ্টা করে। নেটওয়ার্ক বন্ধ থাকলে স্থানীয় সাইন-আউট হয়। সার্ভারের row তখন মেয়াদ পর্যন্ত থাকতে পারে।
 
-**৩৫। CR password বদলালে অন্য ডিভাইসে কী হয়?**\
+**৩৩। CR password বদলালে অন্য ডিভাইসে কী হয়?**\
 পুরোনো password যাচাইয়ের পর নতুন hash লেখা হয়। একই transaction-এ ঐ CR-এর অন্য token মুছে যায়। যে session থেকে পরিবর্তন করা হয়েছে সেটি রাখা হয়।
 
-**৩৬। অন্য batch-এর course ID পাঠালে কী হবে?**\
+**৩৪। অন্য batch-এর course ID পাঠালে কী হবে?**\
 course_or_404() ID-এর সঙ্গে টোকেনের CR cohort-ও মেলায়। course ID জানা থাকলেও অন্য batch-এর route কাজ করবে না। Student enrollment SQL-ও student-এর department, session এবং current semester মেলায়।
 
-**৩৭। এক batch-এ দুইজন CR signup একসঙ্গে করলে কী হবে?**\
+**৩৫। এক batch-এ দুইজন CR signup একসঙ্গে করলে কী হবে?**\
 CR account-এর primary key হলো cohort_id। Backend transaction-এ cohort row lock করে claim চালায়। একজন সফল হলে অন্যজন conflict পায়।
 
-**৩৮। যে কেউ প্রথমে CR account খুলে ফেলতে পারে?**\
+**৩৬। যে কেউ প্রথমে CR account খুলে ফেলতে পারে?**\
 বর্তমান version-এ batch-এর প্রথম সফল CR signup সেটি claim করে। CR পরিচয় যাচাই বা invite flow নেই। প্রশাসনিক ব্যবহারে যাচাইকৃত CR invite বা অনুমোদন যোগ করা একটি পরবর্তী উন্নতি হতে পারে।
 
-**৩৯। enrollment code দিলে সঙ্গে সঙ্গে course খোলে?**\
+**৩৭। enrollment code দিলে সঙ্গে সঙ্গে course খোলে?**\
 সঠিক code pending আবেদন তৈরি করে। CR-এর অনুমোদনের পরে course Enrolled courses-এ আসে। Code whitespace trim ও uppercase করে মেলানো হয়।
 
-**৪০। নতুন code তৈরি করলে পুরোনো আবেদন কী হয়?**\
+**৩৮। নতুন code তৈরি করলে পুরোনো আবেদন কী হয়?**\
 batch_courses-এর code field বদলায়। আগের pending বা approved row enrollments-এ থাকে। পরবর্তী আবেদনে নতুন code লাগে।
 
-**৪১। Decline করলে status কি declined হয়? আবার আবেদন করা যায়?**\
+**৩৯। Decline করলে status কি declined হয়? আবার আবেদন করা যায়?**\
 বর্তমান schema-তে pending ও approved আছে। Decline pending row মুছে দেয়। তাই code এবং চলতি semester বৈধ থাকলে পুনরায় আবেদন করা যায়।
 
-**৪২। অনুমোদন ছাড়া রুটিন দেখা যায় কি?**\
+**৪০। অনুমোদন ছাড়া রুটিন দেখা যায় কি?**\
 চলতি সেমিস্টারের কোনো course-এ approved enrollment থাকলে ঐ ব্যাচের চলতি সেমিস্টারের class ও weekly routine পাওয়া যায়। Exam, assignment ও resource-এর জন্য সংশ্লিষ্ট course-এর approval লাগে।
 
-**৪৩। SQL injection প্রতিরোধের জন্য কোডে কী দেখাবেন?**\
+**৪১। SQL injection প্রতিরোধের জন্য কোডে কী দেখাবেন?**\
 Query-তে %s placeholder আর argument tuple আলাদা দেওয়া হয়েছে। Psycopg parameter bind করে। নাম, code বা ID string জুড়ে SQL তৈরি করা হয় না। [server.py](../server/server.py)
 
-**৪৪। Primary key, foreign key ও unique constraint-এর উদাহরণ দিন।**\
+**৪২। Primary key, foreign key ও unique constraint-এর উদাহরণ দিন।**\
 students.registration একটি primary key। batch_courses.catalog_id catalog-এর foreign key। cohorts-এর department + session জোড়া unique। enrollments-এর registration + course_id যৌথ primary key।
 
-**৪৫। catalog ও batch_courses দুটো কেন?**\
+**৪৩। catalog ও batch_courses দুটো কেন?**\
 catalog-এ কোর্সের নাম, code ও credits একবার রাখা হয়। batch_courses একই course-এর আলাদা cohort, ID ও enrollment code ধরে। ফলে এক ব্যাচের update অন্য ব্যাচে যায় না।
 
-**৪৬। courses view কী? table থেকে পার্থক্য কী?**\
+**৪৪। courses view কী? table থেকে পার্থক্য কী?**\
 courses হলো query-তে ব্যবহার করার জন্য catalog ও batch_courses join-এর নাম দেওয়া ফল। Enrollment code-এর মূল row থাকে batch_courses-এ। View আলাদা করে ঐ data copy করে রাখে না।
 
-**৪৭। আপডেটের তারিখ আর সময় কীভাবে যাচাই করে?**\
+**৪৫। আপডেটের তারিখ আর সময় কীভাবে যাচাই করে?**\
 Date ISO YYYY-MM-DD এবং calendar-valid হতে হয়। Time HH:MM, ২৪ ঘণ্টার format। Weekly-তে 0–6 weekday। Resource-এর URL-এ http বা https ও hostname লাগে। [validation.py](../server/validation.py)
 
-**৪৮। client-side validation থাকলেও server-side validation কেন?**\
+**৪৬। client-side validation থাকলেও server-side validation কেন?**\
 Flutter app field error দ্রুত দেখাতে পারে। অন্য client থেকেও API call আসতে পারে, তাই সার্ভার ইনপুট ও permission যাচাই করে। DB constraint logical সম্পর্কও ধরে রাখে।
 
-**৪৯। 2022-23 সেশন আর লগইন session কি একই?**\
+**৪৭। 2022-23 সেশন আর লগইন session কি একই?**\
 2022-23 হলো academic cohort। Login session হলো token-এর মেয়াদ ও পরিচয়। একটিতে ব্যাচ নির্ধারণ হয়, অন্যটি API-তে প্রবেশের অনুমতি দেয়।
 
 ## ৪। বিল্ড, পরীক্ষা ও সীমাবদ্ধতা
 
-**৫০। Emulator-এ localhost-এর বদলে 10.0.2.2 কেন আছে?**\
+**৪৮। Emulator-এ localhost-এর বদলে 10.0.2.2 কেন আছে?**\
 Android emulator-এর localhost হলো emulator নিজে। স্ট্যান্ডার্ড Android emulator-এ 10.0.2.2 দিয়ে host কম্পিউটারের loopback-এ যাওয়া যায়। বিতরণের APK-তে build-এর সময় CLASS_MANAGER_API দিয়ে live HTTPS URL দেওয়া হয়।
 
-**৫১। /health 200 এলে কী প্রমাণ হয়?**\
+**৪৯। /health 200 এলে কী প্রমাণ হয়?**\
 HTTP endpoint সাড়া দিয়েছে এবং PostgreSQL-এ query সফল হয়েছে। এতে signup, login, enrollment ও UI আলাদাভাবে পরীক্ষা হয়ে যায় না।
 
-**৫২। Render-এ প্রথম request দেরি করলে কী বলবেন?**\
+**৫০। Render-এ প্রথম request দেরি করলে কী বলবেন?**\
 Deploy idle থাকলে service চালু হতে সময় লাগতে পারে। API client Render host-এর জন্য ৯০ সেকেন্ড timeout দেয়। প্রয়োজনে demo শুরুর আগে health endpoint খুলে response দেখে নিন।
 
-**৫৩। কোন পরীক্ষা আছে?**\
-flutter analyze static checks করে। Flutter tests mock API দিয়ে signup, restore, enrollment, format ও CGPA যাচাই করে। Python integration tests আলাদা PostgreSQL-এ batch scope, seeded semester ও password পরিবর্তনের পরে token revoke পরীক্ষা করে।
+**৫১। কোন পরীক্ষা আছে?**\
+flutter analyze static checks করে। Flutter tests mock API দিয়ে signup, restore, enrollment ও format যাচাই করে। Python integration tests আলাদা PostgreSQL-এ batch scope, seeded semester ও password পরিবর্তনের পরে token revoke পরীক্ষা করে।
 
-**৫৪। APK আর GitHub repository-র পার্থক্য কী?**\
+**৫২। APK আর GitHub repository-র পার্থক্য কী?**\
 APK হলো Android-এ install করা build artifact। Repository-তে source, dependency, migration, test ও documentation আছে। GitHub repository private হলেও শিক্ষার্থীরা APK দিয়ে live API ব্যবহার করতে পারে।
 
-**৫৫। Internet চলে গেলে কী কাজ করবে?**\
+**৫৩। Internet চলে গেলে কী কাজ করবে?**\
 Theme preference ডিভাইসে থাকে। চালু থাকা screen-এ পাওয়া data কিছু সময় থাকতে পারে। নতুন sign-in বা server update আনতে সংযোগ দরকার। পূর্ণ offline database নেই।
 
-**৫৬। ১০০০ জন একসঙ্গে ব্যবহার করলে কীভাবে যাচাই করবেন?**\
+**৫৪। ১০০০ জন একসঙ্গে ব্যবহার করলে কীভাবে যাচাই করবেন?**\
 বর্তমান demo ও integration tests দিয়ে এত concurrent user সামলানোর প্রমাণ পাওয়া যায় না। Load test-এ response time, error rate ও DB connection মাপতে হবে। বর্তমান code প্রতি request-এ প্রয়োজন হলে DB connection খোলে। ফলাফলের ভিত্তিতে pooling, caching বা deployment capacity বিবেচনা করা যায়।
 
-**৫৭। Schedule ভুল সময় দেখালে কোন কোড দেখবেন?**\
+**৫৫। Schedule ভুল সময় দেখালে কোন কোড দেখবেন?**\
 UpdateEditor-এ input ও validation.py-তে date/time format, তারপর student_screen.dart-এর nextUpdate() দেখব। সময় আলাদা date/time string এবং comparison ডিভাইসের local clock-এ হয়। একাধিক time zone সমর্থন করতে timezone-aware data দরকার।
 
-**৫৮। বাস্তবে ব্যবহারের জন্য পরের কাজ কী হতে পারে?**\
+**৫৬। বাস্তবে ব্যবহারের জন্য পরের কাজ কী হতে পারে?**\
 CR-এর পরিচয় যাচাই, account recovery এবং অন্য department-এর curriculum যোগ করা। এগুলো বর্তমান demo-তে দেখানো feature-এর বাইরে।
 
-**৫৯। কোডের কোন অংশ আপনি নিজে ব্যাখ্যা করতে পারবেন?**\
+**৫৭। কোডের কোন অংশ আপনি নিজে ব্যাখ্যা করতে পারবেন?**\
 যে অংশ বুঝেছেন সেটি নির্দিষ্ট করুন। যেমন Enroll-এর onPressed থেকে শুরু করে endpoint ও SQL দেখান। যে অংশ লিখেছেন, সংশোধন করেছেন বা বুঝতে সহায়তা নিয়েছেন, সে বিষয়ে নিজের অভিজ্ঞতা অনুযায়ী সৎভাবে বলুন।
 
 ## ৫। শিক্ষক কোড খুলে দিলে এই পাঁচ জায়গা চিনুন

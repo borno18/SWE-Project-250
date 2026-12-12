@@ -53,7 +53,8 @@ class _ClassManagerState extends State<ClassManager> {
       final token = await storage.read(key: sessionKey);
       if (token == null) return;
       final result = await api.send('/session', token: token);
-      if (mounted) account = Account(api, token, result['role'] as String);
+      final role = result['role'] as String;
+      if (mounted) account = Account(api, token, role);
     } on ApiError catch (error) {
       if (error.status == 401) {
         await clearSavedLogin();
@@ -139,13 +140,15 @@ class _ClassManagerState extends State<ClassManager> {
         ),
       );
     }
-    final active = account;
-    if (active == null) return WelcomeScreen(api: api, onLogin: saveLogin);
-    if (active.role == 'cr') {
-      return CrDashboard(account: active, onLogout: logout);
+    final activeAccount = account;
+    if (activeAccount == null) {
+      return WelcomeScreen(api: api, onLogin: saveLogin);
+    }
+    if (activeAccount.role == 'cr') {
+      return CrDashboard(account: activeAccount, onLogout: logout);
     }
     return StudentScreen(
-      account: active,
+      account: activeAccount,
       darkMode: darkMode,
       onThemeChanged: changeTheme,
       onLogout: logout,

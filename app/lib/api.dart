@@ -44,17 +44,25 @@ class Api {
     http.Response response;
     try {
       final request = http.Request(method, uri);
-      if (token != null) request.headers['Authorization'] = 'Bearer $token';
+      if (token != null) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
       if (fields != null) {
         request.headers['Content-Type'] = 'application/json';
         request.body = jsonEncode(fields);
       }
+
+      final Duration timeout;
+      if (uri.host.endsWith('.onrender.com')) {
+        timeout = const Duration(seconds: 90);
+      } else {
+        timeout = const Duration(seconds: 12);
+      }
+
       response = await client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(
-            Duration(seconds: uri.host.endsWith('.onrender.com') ? 90 : 12),
-          );
+          .timeout(timeout);
     } on TimeoutException {
       throw const ApiError('The server took too long to respond.');
     } on http.ClientException {
@@ -63,7 +71,8 @@ class Api {
 
     Record result;
     try {
-      result = jsonDecode(utf8.decode(response.bodyBytes)) as Record;
+      final responseText = utf8.decode(response.bodyBytes);
+      result = jsonDecode(responseText) as Record;
     } on FormatException {
       throw const ApiError('The server returned an unreadable response.');
     } on TypeError {
@@ -71,10 +80,8 @@ class Api {
     }
 
     if (response.statusCode >= 400) {
-      throw ApiError(
-        result['error'] as String? ?? 'The request failed.',
-        status: response.statusCode,
-      );
+      final errorMessage = result['error'] as String? ?? 'The request failed.';
+      throw ApiError(errorMessage, status: response.statusCode);
     }
     return result;
   }

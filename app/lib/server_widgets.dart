@@ -53,24 +53,32 @@ class _ServerViewState extends State<ServerView> {
         if (snapshot.hasError &&
             snapshot.connectionState == ConnectionState.done) {
           final error = snapshot.error;
+          final String message;
+          if (error is ApiError) {
+            message = error.message;
+          } else {
+            message = 'Could not load this page.';
+          }
           final body = Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  error is ApiError
-                      ? error.message
-                      : 'Could not load this page.',
-                ),
+                Text(message),
                 TextButton(onPressed: refresh, child: const Text('Try again')),
               ],
             ),
           );
-          return widget.errorShell?.call(body) ?? body;
+          if (widget.errorShell != null) {
+            return widget.errorShell!(body);
+          }
+          return body;
         }
         if (snapshot.hasData) return widget.builder(snapshot.data!, refresh);
         const spinner = Center(child: CircularProgressIndicator());
-        return widget.errorShell?.call(spinner) ?? spinner;
+        if (widget.errorShell != null) {
+          return widget.errorShell!(spinner);
+        }
+        return spinner;
       },
     );
   }
@@ -83,17 +91,17 @@ Future<bool> editOnServer(
   required Future<Record> Function() save,
   String action = 'Save',
 }) async {
-  return await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => ServerForm(
-          title: title,
-          save: save,
-          action: action,
-          children: children,
-        ),
-      ) ??
-      false;
+  final saved = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => ServerForm(
+      title: title,
+      save: save,
+      action: action,
+      children: children,
+    ),
+  );
+  return saved ?? false;
 }
 
 class ServerForm extends StatefulWidget {
@@ -188,21 +196,34 @@ Widget textEntry(
   TextInputType? keyboard,
   bool password = false,
   String? Function(String?)? validator,
-}) => Padding(
-  padding: const EdgeInsets.only(bottom: 12),
-  child: TextFormField(
-    initialValue: initial,
-    obscureText: password,
-    autocorrect: !password,
-    enableSuggestions: !password,
-    keyboardType: keyboard,
-    decoration: InputDecoration(labelText: label, hintText: hint),
-    validator:
-        validator ??
-        (value) => (value ?? '').trim().isEmpty ? 'Required' : null,
-    onSaved: (value) => save(password ? value! : value!.trim()),
-  ),
-);
+}) {
+  final effectiveValidator =
+      validator ??
+      (value) {
+        if ((value ?? '').trim().isEmpty) return 'Required';
+        return null;
+      };
+
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextFormField(
+      initialValue: initial,
+      obscureText: password,
+      autocorrect: !password,
+      enableSuggestions: !password,
+      keyboardType: keyboard,
+      decoration: InputDecoration(labelText: label, hintText: hint),
+      validator: effectiveValidator,
+      onSaved: (value) {
+        if (password) {
+          save(value!);
+        } else {
+          save(value!.trim());
+        }
+      },
+    ),
+  );
+}
 
 Widget dropdownEntry<T>(
   String label,

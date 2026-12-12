@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
-import 'cgpa_screen.dart';
 import 'course_screens.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
@@ -28,7 +27,7 @@ class StudentScreen extends StatefulWidget {
 }
 
 class _StudentScreenState extends State<StudentScreen> {
-  int tab = 0;
+  int selectedTabIndex = 0;
   Future<Record> load() => widget.account.get('/student/home');
 
   void open(String title, Widget body) {
@@ -96,25 +95,42 @@ class _StudentScreenState extends State<StudentScreen> {
     final semester = data['semester'] as String?;
     final curriculum = records(data, 'curriculum');
     final updates = records(data, 'updates');
-    final current = curriculum
+    final currentSemesterCourses = curriculum
         .where((course) => course['semester'] == semester)
         .toList();
-    final approved = curriculum
+    final approvedCourses = curriculum
         .where((course) => course['status'] == 'approved')
         .toList();
+
+    final Widget coursesTab;
+    if (comingSoon) {
+      coursesTab = comingSoonPage(profile, 'Courses');
+    } else {
+      coursesTab = coursesPage(
+        currentSemesterCourses,
+        approvedCourses,
+        updates,
+        refresh,
+      );
+    }
+
+    final Widget curriculumTab;
+    if (comingSoon) {
+      curriculumTab = comingSoonPage(profile, 'Curriculum');
+    } else {
+      curriculumTab = curriculumPage(profile, curriculum, semester);
+    }
+
     final pages = [
       dashboard(profile, semester, updates, comingSoon),
-      comingSoon
-          ? comingSoonPage(profile, 'Courses')
-          : coursesPage(current, approved, updates, refresh),
-      comingSoon
-          ? comingSoonPage(profile, 'Curriculum')
-          : curriculumPage(profile, curriculum, semester),
-      menu(profile, current, updates, semester, comingSoon),
+      coursesTab,
+      curriculumTab,
+      menu(profile, updates, semester, comingSoon),
     ];
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(tabs[tab]),
+        title: Text(tabs[selectedTabIndex]),
         actions: [
           IconButton(
             onPressed: refresh,
@@ -132,7 +148,7 @@ class _StudentScreenState extends State<StudentScreen> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
-          child: pages[tab],
+          child: pages[selectedTabIndex],
         ),
       ),
       bottomNavigationBar: Column(
@@ -140,9 +156,9 @@ class _StudentScreenState extends State<StudentScreen> {
         children: [
           const SupportNote(padBottom: false),
           NavigationBar(
-            selectedIndex: tab,
+            selectedIndex: selectedTabIndex,
             onDestinationSelected: (index) {
-              setState(() => tab = index);
+              setState(() => selectedTabIndex = index);
               refresh();
             },
             destinations: const [
@@ -194,6 +210,11 @@ class _StudentScreenState extends State<StudentScreen> {
     bool comingSoon,
   ) {
     final now = DateTime.now();
+    final department = profile['department'] as String;
+    final session = profile['session'] as String;
+    final registration = profile['registration'] as String;
+    final semesterLabel = semester ?? 'Semester not set';
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -201,8 +222,8 @@ class _StudentScreenState extends State<StudentScreen> {
           icon: Icons.person_outline,
           title: profile['name'] as String,
           subtitle:
-              '${profile['department']} · ${profile['session']}\n'
-              'Registration: ${profile['registration']}\n${semester ?? 'Semester not set'}',
+              '$department · $session\n'
+              'Registration: $registration\n$semesterLabel',
         ),
         if (comingSoon)
           const ListTile(
@@ -229,16 +250,21 @@ class _StudentScreenState extends State<StudentScreen> {
     DateTime now,
   ) {
     final next = updates.where((row) {
-      if (row['kind'] != kind || row['semester'] != semester) return false;
-      final when = DateTime.tryParse('${row['date']}T${row['time']}');
-      return when != null && !when.isBefore(now);
+      if (row['kind'] != kind || row['semester'] != semester) {
+        return false;
+      }
+      final timestampText = '${row['date']}T${row['time']}';
+      final scheduledAt = DateTime.tryParse(timestampText);
+      return scheduledAt != null && !scheduledAt.isBefore(now);
     }).firstOrNull;
+
+    final kindLabel = updateKinds[kind]!.toLowerCase();
 
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeading('Next ${updateKinds[kind]!.toLowerCase()}'),
+          SectionHeading('Next $kindLabel'),
           if (next == null)
             const ListTile(title: Text('Nothing scheduled.'))
           else
@@ -249,43 +275,45 @@ class _StudentScreenState extends State<StudentScreen> {
   }
 
   Widget coursesPage(
-    List<Record> current,
-    List<Record> approved,
+    List<Record> currentSemesterCourses,
+    List<Record> approvedCourses,
     List<Record> updates,
     VoidCallback refresh,
   ) {
+    final availableCourses = currentSemesterCourses
+        .where((course) => course['status'] != 'approved')
+        .toList();
+
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
         const SectionHeading('Enrolled courses'),
-        if (approved.isEmpty)
+        if (approvedCourses.isEmpty)
           const ListTile(
             subtitle: Text('Your approved courses will appear here.'),
           ),
-        for (final course in approved)
+        for (final course in approvedCourses)
           ListTile(
             title: Text(course['name'] as String),
             subtitle: Text('${course['code']} · ${course['semester']}'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => open(
-              course['code'] as String,
-              CourseUpdates(
-                course: course,
-                updates: updates
-                    .where((row) => row['course_id'] == course['id'])
-                    .toList(),
-              ),
-            ),
+            onTap: () {
+              final courseUpdates = updates
+                  .where((row) => row['course_id'] == course['id'])
+                  .toList();
+              open(
+                course['code'] as String,
+                CourseUpdates(course: course, updates: courseUpdates),
+              );
+            },
           ),
         const Divider(),
         const SectionHeading('Running semester'),
-        if (current.isEmpty)
+        if (currentSemesterCourses.isEmpty)
           const ListTile(
             subtitle: Text('No courses available for enrollment.'),
           ),
-        for (final course in current.where(
-          (course) => course['status'] != 'approved',
-        ))
+        for (final course in availableCourses)
           ListTile(
             title: Text(course['name'] as String),
             subtitle: Text('${course['code']} · ${course['credits']} credits'),
@@ -305,41 +333,49 @@ class _StudentScreenState extends State<StudentScreen> {
     List<Record> curriculum,
     String? currentSemester,
   ) {
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        SummaryCard(
-          icon: Icons.school_outlined,
-          title: '${profile['department']} · ${profile['session']}',
+    final items = <Widget>[
+      SummaryCard(
+        icon: Icons.school_outlined,
+        title: '${profile['department']} · ${profile['session']}',
+      ),
+    ];
+
+    if (curriculum.isEmpty) {
+      items.add(
+        const ListTile(
+          title: Text('No curriculum published for your session.'),
         ),
-        if (curriculum.isEmpty)
-          const ListTile(
-            title: Text('No curriculum published for your session.'),
-          ),
-        for (final term in [...semesters, 'Electives'])
-          if (curriculum.any((course) => course['semester'] == term))
-            ExpansionTile(
-              title: Text(term),
-              initiallyExpanded: term == currentSemester,
-              children: [
-                for (final course in curriculum.where(
-                  (course) => course['semester'] == term,
-                ))
-                  ListTile(
-                    title: Text(course['name'] as String),
-                    subtitle: Text(
-                      '${course['code']} · ${course['credits']} credits',
-                    ),
-                  ),
-              ],
-            ),
-      ],
-    );
+      );
+    }
+
+    for (final term in [...semesters, 'Electives']) {
+      final termCourses = curriculum
+          .where((course) => course['semester'] == term)
+          .toList();
+      if (termCourses.isEmpty) continue;
+
+      items.add(
+        ExpansionTile(
+          title: Text(term),
+          initiallyExpanded: term == currentSemester,
+          children: [
+            for (final course in termCourses)
+              ListTile(
+                title: Text(course['name'] as String),
+                subtitle: Text(
+                  '${course['code']} · ${course['credits']} credits',
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return ListView(padding: const EdgeInsets.all(12), children: items);
   }
 
   Widget menu(
     Record profile,
-    List<Record> current,
     List<Record> updates,
     String? semester,
     bool comingSoon,
@@ -358,64 +394,49 @@ class _StudentScreenState extends State<StudentScreen> {
         ListTile(
           leading: const Icon(Icons.calendar_month_outlined),
           title: const Text('Class routine'),
-          onTap: () => open(
-            'Class routine',
-            comingSoon
-                ? comingSoonPage(profile, 'Class routine')
-                : RoutineScreen(
-                    profile: profile,
-                    updates: updates,
-                    semester: semester,
-                  ),
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.calculate_outlined),
-          title: const Text('Estimated CGPA'),
-          onTap: () => comingSoon
-              ? open(
-                  'Estimated CGPA',
-                  comingSoonPage(profile, 'Estimated CGPA'),
-                )
-              : Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => CgpaScreen(
-                      courses: [
-                        for (final row in current)
-                          Course(
-                            row['code'] as String,
-                            row['name'] as String,
-                            (row['credits'] as num).toDouble(),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+          onTap: () {
+            final Widget routinePage;
+            if (comingSoon) {
+              routinePage = comingSoonPage(profile, 'Class routine');
+            } else {
+              routinePage = RoutineScreen(
+                profile: profile,
+                updates: updates,
+                semester: semester,
+              );
+            }
+            open('Class routine', routinePage);
+          },
         ),
         const SectionHeading('Account'),
         ListTile(
           leading: const Icon(Icons.person_outline),
           title: const Text('Profile'),
-          onTap: () => open(
-            'Profile',
-            ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                SummaryCard(
-                  icon: Icons.person_outline,
-                  title: profile['name'] as String,
-                  subtitle: 'Registration: ${profile['registration']}',
-                ),
-                for (final entry in {
-                  'Department': profile['department'] as String,
-                  'Session': profile['session'] as String,
-                  'Current semester': semester ?? 'Semester not set',
-                }.entries)
-                  ListTile(title: Text(entry.key), subtitle: Text(entry.value)),
-              ],
-            ),
-          ),
+          onTap: () {
+            final profileFields = {
+              'Department': profile['department'] as String,
+              'Session': profile['session'] as String,
+              'Current semester': semester ?? 'Semester not set',
+            };
+            open(
+              'Profile',
+              ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  SummaryCard(
+                    icon: Icons.person_outline,
+                    title: profile['name'] as String,
+                    subtitle: 'Registration: ${profile['registration']}',
+                  ),
+                  for (final entry in profileFields.entries)
+                    ListTile(
+                      title: Text(entry.key),
+                      subtitle: Text(entry.value),
+                    ),
+                ],
+              ),
+            );
+          },
         ),
         ListTile(
           leading: const Icon(Icons.logout),

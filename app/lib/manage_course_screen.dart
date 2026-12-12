@@ -23,7 +23,7 @@ class ManageCourseScreen extends StatefulWidget {
 }
 
 class _ManageCourseScreenState extends State<ManageCourseScreen> {
-  String get path => '/cr/courses/${widget.id}';
+  String get coursePath => '/cr/courses/${widget.id}';
   bool working = false;
 
   Future<void> action(
@@ -50,7 +50,7 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
       barrierDismissible: false,
       builder: (_) => UpdateEditor(
         account: widget.account,
-        path: '$path/updates',
+        path: '$coursePath/updates',
         update: update,
       ),
     );
@@ -63,17 +63,46 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
       bottomNavigationBar: const SupportNote(),
       appBar: AppBar(title: const Text('Manage course')),
       body: ServerView(
-        load: () => widget.account.get(path),
+        load: () => widget.account.get(coursePath),
         builder: (data, refresh) {
           final course = data['course'] as Record;
-          final code = course['enrollment_code'] as String?;
+          final enrollmentCode = course['enrollment_code'] as String?;
           final members = records(data, 'members');
-          final pending = members.where(
-            (member) => member['status'] == 'pending',
-          );
-          final approved = members.where(
-            (member) => member['status'] == 'approved',
-          );
+          final pendingMembers = members
+              .where((member) => member['status'] == 'pending')
+              .toList();
+          final approvedMembers = members
+              .where((member) => member['status'] == 'approved')
+              .toList();
+
+          final String codeSubtitle;
+          if (enrollmentCode == null) {
+            codeSubtitle = 'Generate a code to open enrollment.';
+          } else {
+            codeSubtitle = enrollmentCode;
+          }
+
+          Widget? copyButton;
+          if (enrollmentCode != null) {
+            copyButton = IconButton(
+              tooltip: 'Copy enrollment code',
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: enrollmentCode));
+                if (context.mounted) {
+                  showMessage(context, 'Enrollment code copied.');
+                }
+              },
+              icon: const Icon(Icons.copy),
+            );
+          }
+
+          final String codeButtonLabel;
+          if (enrollmentCode == null) {
+            codeButtonLabel = 'Generate code';
+          } else {
+            codeButtonLabel = 'Replace enrollment code';
+          }
+
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -84,32 +113,17 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
               ),
               ListTile(
                 title: const Text('Enrollment code'),
-                subtitle: SelectableText(
-                  code ?? 'Generate a code to open enrollment.',
-                ),
-                trailing: code == null
-                    ? null
-                    : IconButton(
-                        tooltip: 'Copy enrollment code',
-                        onPressed: () async {
-                          await Clipboard.setData(ClipboardData(text: code));
-                          if (context.mounted) {
-                            showMessage(context, 'Enrollment code copied.');
-                          }
-                        },
-                        icon: const Icon(Icons.copy),
-                      ),
+                subtitle: SelectableText(codeSubtitle),
+                trailing: copyButton,
               ),
               OutlinedButton(
                 onPressed: working
                     ? null
                     : () => action(
-                        () => widget.account.post('$path/code'),
+                        () => widget.account.post('$coursePath/code'),
                         refresh,
                       ),
-                child: Text(
-                  code == null ? 'Generate code' : 'Replace enrollment code',
-                ),
+                child: Text(codeButtonLabel),
               ),
               const Divider(),
               ListTile(
@@ -120,11 +134,11 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
                   icon: const Icon(Icons.refresh),
                 ),
               ),
-              if (pending.isEmpty)
+              if (pendingMembers.isEmpty)
                 const ListTile(
                   subtitle: Text('No pending enrollment requests.'),
                 ),
-              for (final member in pending)
+              for (final member in pendingMembers)
                 ListTile(
                   title: Text(member['name'] as String),
                   subtitle: Text('${member['registration']} · Pending'),
@@ -148,7 +162,7 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
                     ],
                   ),
                 ),
-              for (final member in approved)
+              for (final member in approvedMembers)
                 ListTile(
                   title: Text(member['name'] as String),
                   subtitle: Text('${member['registration']} · Enrolled'),
@@ -190,8 +204,9 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
   }
 
   void decide(Record member, String decision, VoidCallback refresh) {
+    final registration = member['registration'];
     action(
-      () => widget.account.post('$path/members/${member['registration']}', {
+      () => widget.account.post('$coursePath/members/$registration', {
         'action': decision,
       }),
       refresh,
@@ -217,8 +232,9 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
       ),
     );
     if (confirmed == true && mounted) {
+      final updateId = update['id'];
       await action(
-        () => widget.account.delete('$path/updates/${update['id']}'),
+        () => widget.account.delete('$coursePath/updates/$updateId'),
         refresh,
       );
     }
@@ -247,70 +263,95 @@ class _UpdateEditorState extends State<UpdateEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final update = widget.update;
-    return ServerForm(
-      title: update == null ? 'Publish course update' : 'Edit course update',
-      action: update == null ? 'Publish' : 'Save',
-      save: () => widget.account.post(
-        update == null ? widget.path : '${widget.path}/${update['id']}',
-        {...data, 'kind': kind},
+    final existingUpdate = widget.update;
+    final String title;
+    final String actionLabel;
+    final String savePath;
+    if (existingUpdate == null) {
+      title = 'Publish course update';
+      actionLabel = 'Publish';
+      savePath = widget.path;
+    } else {
+      title = 'Edit course update';
+      actionLabel = 'Save';
+      savePath = '${widget.path}/${existingUpdate['id']}';
+    }
+
+    final formFields = <Widget>[
+      dropdownEntry(
+        'Type',
+        updateKinds,
+        initial: kind,
+        changed: (value) => setState(() => kind = value!),
       ),
-      children: [
+      textEntry(
+        'Title or topic',
+        (value) => data['title'] = value,
+        initial: existingUpdate?['title'] as String?,
+      ),
+    ];
+
+    if (kind == 'resource') {
+      formFields.addAll([
         dropdownEntry(
-          'Type',
-          updateKinds,
-          initial: kind,
-          changed: (value) => setState(() => kind = value!),
+          'Resource section',
+          resourceSections,
+          initial: existingUpdate?['category'] as String? ?? 'teacher',
+          saved: (value) => data['category'] = value,
         ),
         textEntry(
-          'Title or topic',
-          (value) => data['title'] = value,
-          initial: update?['title'] as String?,
+          'Web address',
+          (value) => data['url'] = value,
+          hint: 'https://',
+          initial: existingUpdate?['url'] as String?,
+          keyboard: TextInputType.url,
         ),
-        if (kind == 'resource') ...[
+      ]);
+    } else {
+      if (kind == 'weekly') {
+        formFields.add(
           dropdownEntry(
-            'Resource section',
-            resourceSections,
-            initial: update?['category'] as String? ?? 'teacher',
-            saved: (value) => data['category'] = value,
+            'Day',
+            weekdays.asMap(),
+            initial: existingUpdate?['weekday'] as int? ?? 0,
+            saved: (value) => data['weekday'] = value,
           ),
+        );
+      } else {
+        final dateLabel = kind == 'assignment' ? 'Deadline date' : 'Date';
+        formFields.add(
           textEntry(
-            'Web address',
-            (value) => data['url'] = value,
-            hint: 'https://',
-            initial: update?['url'] as String?,
-            keyboard: TextInputType.url,
-          ),
-        ] else ...[
-          if (kind == 'weekly')
-            dropdownEntry(
-              'Day',
-              weekdays.asMap(),
-              initial: update?['weekday'] as int? ?? 0,
-              saved: (value) => data['weekday'] = value,
-            )
-          else
-            textEntry(
-              kind == 'assignment' ? 'Deadline date' : 'Date',
-              (value) => data['date'] = value,
-              hint: 'YYYY-MM-DD',
-              initial: update?['date'] as String?,
-              keyboard: TextInputType.datetime,
-            ),
-          textEntry(
-            kind == 'assignment' ? 'Deadline time' : 'Time',
-            (value) => data['time'] = value,
-            hint: 'HH:MM (24 hour)',
-            initial: update?['time'] as String?,
+            dateLabel,
+            (value) => data['date'] = value,
+            hint: 'YYYY-MM-DD',
+            initial: existingUpdate?['date'] as String?,
             keyboard: TextInputType.datetime,
           ),
-          textEntry(
-            'Room, venue, or submission location',
-            (value) => data['room'] = value,
-            initial: update?['room'] as String?,
-          ),
-        ],
-      ],
+        );
+      }
+
+      final timeLabel = kind == 'assignment' ? 'Deadline time' : 'Time';
+      formFields.addAll([
+        textEntry(
+          timeLabel,
+          (value) => data['time'] = value,
+          hint: 'HH:MM (24 hour)',
+          initial: existingUpdate?['time'] as String?,
+          keyboard: TextInputType.datetime,
+        ),
+        textEntry(
+          'Room, venue, or submission location',
+          (value) => data['room'] = value,
+          initial: existingUpdate?['room'] as String?,
+        ),
+      ]);
+    }
+
+    return ServerForm(
+      title: title,
+      action: actionLabel,
+      save: () => widget.account.post(savePath, {...data, 'kind': kind}),
+      children: formFields,
     );
   }
 }

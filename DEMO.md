@@ -21,7 +21,7 @@ The first CR signup claims its department and session, so use an existing demo C
 | [course_screens.dart](app/lib/course_screens.dart) and [update_tile.dart](app/lib/update_tile.dart) | Display course updates, links, and the weekly routine. Both roles use `UpdateTile` to display an update. |
 | [cr_dashboard.dart](app/lib/cr_dashboard.dart) and [manage_course_screen.dart](app/lib/manage_course_screen.dart) | Show the CR's batch, generate codes, review requests, and publish updates. |
 | [server_widgets.dart](app/lib/server_widgets.dart) | `ServerView` handles loading and refresh. `ServerForm` handles validation, saving, and errors. |
-| [degree_data.dart](app/lib/degree_data.dart) and [cgpa_screen.dart](app/lib/cgpa_screen.dart) | Define shared labels and the session format check. The CGPA calculator weights each grade point by course credits. |
+| [degree_data.dart](app/lib/degree_data.dart) | Defines shared labels and the session format check. |
 | [server.py](server/server.py) | Checks who is signed in, checks course access, and reads or writes PostgreSQL. |
 | [validation.py](server/validation.py) | Checks account fields, schedule details, and resource links before a route writes them to the database. |
 | [SQL migration](server/supabase/migrations/20261211191755_class_manager_batches.sql) | Creates the tables and inserts the SWE curriculum and four initial batches. |

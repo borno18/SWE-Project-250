@@ -39,6 +39,16 @@ class CrDashboard extends StatelessWidget {
     if (saved && context.mounted) refresh();
   }
 
+  String? validateNewPassword(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Password must include at least 8 characters.';
+    }
+    if (value.length < 8 || value.length > 128) {
+      return 'Password must include at least 8 characters.';
+    }
+    return null;
+  }
+
   Future<void> changePassword(BuildContext context) async {
     final fields = <String, dynamic>{};
     final saved = await editOnServer(
@@ -54,13 +64,7 @@ class CrDashboard extends StatelessWidget {
           'New password',
           (value) => fields['new_password'] = value,
           password: true,
-          validator: (value) =>
-              value == null ||
-                  value.trim().isEmpty ||
-                  value.length < 8 ||
-                  value.length > 128
-              ? 'Password must include at least 8 characters.'
-              : null,
+          validator: validateNewPassword,
         ),
       ],
       save: () => account.post('/cr/password', fields),
@@ -86,73 +90,89 @@ class CrDashboard extends StatelessWidget {
         load: () => account.get('/cr/home'),
         builder: (data, refresh) {
           final cohort = data['cohort'] as Record;
-          final current = cohort['semester'] as String;
+          final department = cohort['department'] as String;
+          final session = cohort['session'] as String;
+          final currentSemester = cohort['semester'] as String;
           final courses = records(data, 'courses');
           final comingSoon = data['coming_soon'] == true;
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              SummaryCard(
-                icon: Icons.groups_outlined,
-                title: '${cohort['department']} · ${cohort['session']}',
-                subtitle: 'Current semester: $current',
-                trailing: IconButton(
-                  onPressed: refresh,
-                  tooltip: 'Refresh batch',
-                  icon: const Icon(Icons.refresh),
+          final orderedTerms = [
+            currentSemester,
+            ...semesters.where((term) => term != currentSemester),
+            'Electives',
+          ];
+
+          final items = <Widget>[
+            SummaryCard(
+              icon: Icons.groups_outlined,
+              title: '$department · $session',
+              subtitle: 'Current semester: $currentSemester',
+              trailing: IconButton(
+                onPressed: refresh,
+                tooltip: 'Refresh batch',
+                icon: const Icon(Icons.refresh),
+              ),
+            ),
+            FilledButton.tonal(
+              onPressed: () => changeSemester(context, cohort, refresh),
+              child: const Text('Change current semester'),
+            ),
+            TextButton(
+              onPressed: () => changePassword(context),
+              child: const Text('Change password'),
+            ),
+            const Divider(),
+          ];
+
+          if (comingSoon) {
+            items.add(
+              const ListTile(
+                title: Text('Coming soon'),
+                subtitle: Text(
+                  'Course management for this department is coming soon.',
                 ),
               ),
-              FilledButton.tonal(
-                onPressed: () => changeSemester(context, cohort, refresh),
-                child: const Text('Change current semester'),
-              ),
-              TextButton(
-                onPressed: () => changePassword(context),
-                child: const Text('Change password'),
-              ),
-              const Divider(),
-              if (comingSoon)
-                const ListTile(
-                  title: Text('Coming soon'),
-                  subtitle: Text(
-                    'Course management for this department is coming soon.',
-                  ),
-                ),
-              for (final term in [
-                current,
-                ...semesters.where((term) => term != current),
-                'Electives',
-              ])
-                if (courses.any((course) => course['semester'] == term))
-                  ExpansionTile(
-                    key: ValueKey(term),
-                    title: Text(term),
-                    initiallyExpanded: term == current,
-                    children: [
-                      for (final course in courses.where(
-                        (course) => course['semester'] == term,
-                      ))
-                        ListTile(
-                          title: Text(course['name'] as String),
-                          subtitle: Text(
-                            '${course['code']} · ${course['credits']} credits',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => Navigator.push<void>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ManageCourseScreen(
-                                account: account,
-                                id: course['id'] as int,
-                              ),
+            );
+          }
+
+          for (final term in orderedTerms) {
+            final termCourses = courses
+                .where((course) => course['semester'] == term)
+                .toList();
+            if (termCourses.isEmpty) continue;
+
+            items.add(
+              ExpansionTile(
+                key: ValueKey(term),
+                title: Text(term),
+                initiallyExpanded: term == currentSemester,
+                children: [
+                  for (final course in termCourses)
+                    ListTile(
+                      title: Text(course['name'] as String),
+                      subtitle: Text(
+                        '${course['code']} · ${course['credits']} credits',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        final courseId = course['id'] as int;
+                        Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ManageCourseScreen(
+                              account: account,
+                              id: courseId,
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-            ],
-          );
+                        );
+                      },
+                    ),
+                ],
+              ),
+            );
+          }
+
+          return ListView(padding: const EdgeInsets.all(16), children: items);
         },
       ),
     );

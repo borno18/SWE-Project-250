@@ -19,12 +19,11 @@ class UpdateTile extends StatelessWidget {
 
   Future<void> openLink(BuildContext context, String url) async {
     try {
-      if (await launchUrl(
+      final launched = await launchUrl(
         Uri.parse(url),
         mode: LaunchMode.externalApplication,
-      )) {
-        return;
-      }
+      );
+      if (launched) return;
     } catch (_) {
       // A browser may be unavailable on the device.
     }
@@ -35,21 +34,45 @@ class UpdateTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final kind = update['kind'] as String;
     final url = update['url'] as String?;
-    final day = kind == 'weekly'
-        ? weekdays[update['weekday'] as int]
-        : update['date'];
-    final details = [
-      if (showCourse) '${update['code']} · ${update['course_name']}',
-      if (url == null)
-        '${updateKinds[kind]} · $day at ${update['time']} · ${update['room']}',
-      if (url != null) resourceSections[update['category']] ?? 'Resource',
-    ];
+
+    final Object? scheduleDay;
+    if (kind == 'weekly') {
+      scheduleDay = weekdays[update['weekday'] as int];
+    } else {
+      scheduleDay = update['date'];
+    }
+
+    final details = <String>[];
+    if (showCourse) {
+      details.add('${update['code']} · ${update['course_name']}');
+    }
+    if (url == null) {
+      final kindLabel = updateKinds[kind];
+      final time = update['time'];
+      final room = update['room'];
+      details.add('$kindLabel · $scheduleDay at $time · $room');
+    } else {
+      final category = update['category'];
+      details.add(resourceSections[category] ?? 'Resource');
+    }
+
+    final VoidCallback? onTap;
+    if (url != null) {
+      onTap = () => openLink(context, url);
+    } else {
+      onTap = null;
+    }
+
+    Widget? trailingWidget = trailing;
+    if (trailingWidget == null && url != null) {
+      trailingWidget = const Icon(Icons.open_in_new);
+    }
+
     return ListTile(
       title: Text(update['title'] as String),
       subtitle: Text(details.join('\n')),
-      onTap: url == null ? null : () => openLink(context, url),
-      trailing:
-          trailing ?? (url == null ? null : const Icon(Icons.open_in_new)),
+      onTap: onTap,
+      trailing: trailingWidget,
     );
   }
 }
