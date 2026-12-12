@@ -13,43 +13,73 @@ class CourseUpdates extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final announcements = updates
-        .where((row) => row['kind'] != 'resource')
-        .toList();
-
-    final items = <Widget>[
-      SummaryCard(
-        icon: Icons.menu_book_outlined,
-        title: course['name'] as String,
-      ),
-      const SectionHeading('Course updates'),
-    ];
-
-    if (announcements.isEmpty) {
-      items.add(const ListTile(subtitle: Text('No updates yet.')));
-    } else {
-      for (final announcement in announcements) {
-        items.add(UpdateTile(update: announcement));
+    const updateSections = {
+      'class': 'Classes',
+      'weekly': 'Weekly classes',
+      'exam': 'Exams',
+      'assignment': 'Assignments',
+      'notice': 'Notices',
+    };
+    final history = <Widget>[const SectionHeading('Course updates')];
+    for (final section in updateSections.entries) {
+      final entries = updates
+          .where((row) => row['kind'] == section.key)
+          .toList();
+      if (entries.isEmpty) continue;
+      history.add(SectionHeading(section.value));
+      for (final update in entries.reversed) {
+        history.add(UpdateTile(update: update));
       }
     }
+    if (history.length == 1) {
+      history.add(const ListTile(title: Text('No updates yet.')));
+    }
 
+    final resources = <Widget>[];
     for (final section in resourceSections.entries) {
-      final sectionResources = updates
+      final links = updates
           .where((row) => row['category'] == section.key)
           .toList();
-      items.add(const Divider());
-      items.add(SectionHeading(section.value));
-
-      if (sectionResources.isEmpty) {
-        items.add(const ListTile(subtitle: Text('No links published.')));
-      } else {
-        for (final resource in sectionResources) {
-          items.add(UpdateTile(update: resource));
-        }
+      resources.add(SectionHeading(section.value));
+      if (links.isEmpty) {
+        resources.add(const ListTile(title: Text('No links published.')));
+      }
+      for (final link in links.reversed) {
+        resources.add(UpdateTile(update: link));
       }
     }
 
-    return ListView(padding: const EdgeInsets.all(12), children: items);
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: SummaryCard(
+              icon: Icons.menu_book_outlined,
+              title: course['name'] as String,
+            ),
+          ),
+          const TabBar(
+            tabs: [
+              Tab(text: 'Updates'),
+              Tab(text: 'Resources'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                ListView(padding: const EdgeInsets.all(12), children: history),
+                ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: resources,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

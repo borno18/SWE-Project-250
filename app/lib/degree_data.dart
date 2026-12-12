@@ -26,6 +26,7 @@ const updateKinds = {
   'weekly': 'Weekly class',
   'assignment': 'Assignment',
   'exam': 'Exam',
+  'notice': 'Notice',
   'resource': 'Resource',
 };
 

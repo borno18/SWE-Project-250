@@ -4,6 +4,7 @@ import 'api.dart';
 import 'app_theme.dart';
 import 'degree_data.dart';
 import 'manage_course_screen.dart';
+import 'routine_editor.dart';
 import 'server_widgets.dart';
 import 'support_note.dart';
 
@@ -74,11 +75,16 @@ class CrDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      bottomNavigationBar: const SupportNote(),
       appBar: AppBar(
         title: const Text('CR dashboard'),
         actions: [
+          IconButton(
+            onPressed: () => showSupportDialog(context),
+            tooltip: 'Help & support',
+            icon: const Icon(Icons.help_outline),
+          ),
           IconButton(
             onPressed: onLogout,
             tooltip: 'Log out',
@@ -103,6 +109,15 @@ class CrDashboard extends StatelessWidget {
           ];
 
           final items = <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(
+                'Welcome back, CR!',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
             SummaryCard(
               icon: Icons.groups_outlined,
               title: '$department · $session',
@@ -121,6 +136,18 @@ class CrDashboard extends StatelessWidget {
               onPressed: () => changePassword(context),
               child: const Text('Change password'),
             ),
+            if (!comingSoon &&
+                courses.any((course) => course['semester'] == currentSemester))
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RoutineEditor(account: account),
+                  ),
+                ),
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: const Text('Edit batch routine'),
+              ),
             const Divider(),
           ];
 

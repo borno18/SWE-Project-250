@@ -5,6 +5,7 @@ import 'api.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
 import 'support_note.dart';
+import 'student_recovery.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key, required this.api, required this.onLogin});
@@ -25,7 +26,6 @@ class WelcomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      bottomNavigationBar: const SupportNote(),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -76,6 +76,14 @@ class WelcomeScreen extends StatelessWidget {
                   onPressed: () => openLogin(context, true),
                   icon: const Icon(Icons.admin_panel_settings_outlined),
                   label: const Text('CR login'),
+                ),
+                const SizedBox(height: 16),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () => showSupportDialog(context),
+                    icon: const Icon(Icons.help_outline, size: 18),
+                    label: const Text('Help & support'),
+                  ),
                 ),
               ],
             ),
@@ -134,6 +142,9 @@ class _LoginScreenState extends State<LoginScreen> {
         fields: fields,
       );
       if (!mounted) return;
+      final recoveryCode = data['recovery_code'] as String?;
+      if (recoveryCode != null) await showRecoveryCode(context, recoveryCode);
+      if (!mounted) return;
       final token = data['token'] as String;
       final role = data['role'] as String;
       Navigator.pop(context, Account(widget.api, token, role));
@@ -182,7 +193,6 @@ class _LoginScreenState extends State<LoginScreen> {
     List<TextInputFormatter>? formatters,
     TextInputType? keyboard,
   }) {
-    final isPassword = key == 'password';
     final effectiveValidator =
         validator ??
         (value) {
@@ -196,25 +206,9 @@ class _LoginScreenState extends State<LoginScreen> {
         decoration: InputDecoration(labelText: label, hintText: hint),
         keyboardType: keyboard,
         inputFormatters: formatters,
-        obscureText: isPassword,
-        autocorrect: !isPassword,
-        enableSuggestions: !isPassword,
-        textInputAction: isPassword
-            ? TextInputAction.done
-            : TextInputAction.next,
-        onFieldSubmitted: isPassword
-            ? (_) {
-                if (!saving) submit();
-              }
-            : null,
+        textInputAction: TextInputAction.next,
         validator: effectiveValidator,
-        onSaved: (value) {
-          if (isPassword) {
-            fields[key] = value;
-          } else {
-            fields[key] = value!.trim();
-          }
-        },
+        onSaved: (value) => fields[key] = value!.trim(),
       ),
     );
   }
@@ -247,7 +241,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     return Scaffold(
-      bottomNavigationBar: const SupportNote(),
       appBar: AppBar(title: Text(title)),
       body: SafeArea(
         child: Align(
@@ -256,91 +249,108 @@ class _LoginScreenState extends State<LoginScreen> {
             constraints: const BoxConstraints(maxWidth: 460),
             child: Form(
               key: form,
-              child: ListView(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
-                children: [
-                  if (widget.signup && !widget.cr)
-                    input(
-                      'Name',
-                      'name',
-                      hint: 'Letters and spaces only',
-                      formatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'[\p{L} ]', unicode: true),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.signup && !widget.cr)
+                      input(
+                        'Name',
+                        'name',
+                        hint: 'Letters and spaces only',
+                        formatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'[\p{L} ]', unicode: true),
+                          ),
+                          LengthLimitingTextInputFormatter(80),
+                        ],
+                        validator: validateName,
+                      ),
+                    if (!widget.cr)
+                      input(
+                        'Registration number',
+                        'registration',
+                        hint: 'Digits only',
+                        formatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(24),
+                        ],
+                        keyboard: TextInputType.number,
+                      ),
+                    if (widget.signup || widget.cr) ...[
+                      if (widget.cr && widget.signup)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'One CR account per department and session.',
+                          ),
                         ),
-                        LengthLimitingTextInputFormatter(80),
-                      ],
-                      validator: validateName,
+                      dropdownEntry(
+                        'Department',
+                        departmentOptions,
+                        saved: (value) => fields['department'] = value,
+                      ),
+                      input(
+                        'Session (2022-23 format)',
+                        'session',
+                        hint: '2022-23',
+                        validator: (value) {
+                          if (validSession(value)) return null;
+                          return 'Use consecutive years like 2022-23.';
+                        },
+                      ),
+                      if (widget.cr && widget.signup)
+                        dropdownEntry(
+                          'Current semester',
+                          semesterOptions,
+                          saved: (value) => fields['semester'] = value,
+                        ),
+                    ],
+                    if (widget.signup && !widget.cr) ...[
+                      birthDateEntry((value) => fields['birth_date'] = value),
+                      recoveryCodeHint,
+                      const SizedBox(height: 8),
+                      recoveryCodeChoice(fields),
+                    ],
+                    PasswordEntry(
+                      label: 'Password',
+                      onSaved: (value) => fields['password'] = value,
+                      onSubmitted: (_) => submit(),
+                      hint: widget.signup ? '8 to 128 characters' : null,
+                      validator: validatePassword,
                     ),
-                  if (!widget.cr)
-                    input(
-                      'Registration number',
-                      'registration',
-                      hint: 'Digits only',
-                      formatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(24),
-                      ],
-                      keyboard: TextInputType.number,
-                    ),
-                  if (widget.signup || widget.cr) ...[
-                    if (widget.cr && widget.signup)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          'One CR account per department and session.',
+                    if (error != null)
+                      Text(
+                        error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
                         ),
                       ),
-                    dropdownEntry(
-                      'Department',
-                      departmentOptions,
-                      saved: (value) => fields['department'] = value,
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      onPressed: saving ? null : submit,
+                      child: Text(submitLabel),
                     ),
-                    input(
-                      'Session (2022-23 format)',
-                      'session',
-                      hint: '2022-23',
-                      validator: (value) {
-                        if (validSession(value)) return null;
-                        return 'Use consecutive years like 2022-23.';
-                      },
-                    ),
-                    if (widget.cr && widget.signup)
-                      dropdownEntry(
-                        'Current semester',
-                        semesterOptions,
-                        saved: (value) => fields['semester'] = value,
+                    if (!widget.signup && !widget.cr)
+                      TextButton(
+                        onPressed: saving
+                            ? null
+                            : () => resetStudentPassword(context, widget.api),
+                        child: const Text('Forgot password?'),
+                      ),
+                    if (!widget.signup)
+                      Center(
+                        child: TextButton(
+                          onPressed: saving ? null : openSignup,
+                          child: const Text('Create new account'),
+                        ),
                       ),
                   ],
-                  input(
-                    'Password',
-                    'password',
-                    hint: widget.signup ? '8 to 128 characters' : null,
-                    validator: validatePassword,
-                  ),
-                  if (error != null)
-                    Text(
-                      error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    onPressed: saving ? null : submit,
-                    child: Text(submitLabel),
-                  ),
-                  if (!widget.signup)
-                    Center(
-                      child: TextButton(
-                        onPressed: saving ? null : openSignup,
-                        child: const Text('Create new account'),
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
           ),

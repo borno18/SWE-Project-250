@@ -6,6 +6,7 @@ import 'course_screens.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
 import 'support_note.dart';
+import 'student_recovery.dart';
 import 'update_tile.dart';
 
 class StudentScreen extends StatefulWidget {
@@ -35,7 +36,6 @@ class _StudentScreenState extends State<StudentScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => Scaffold(
-          bottomNavigationBar: const SupportNote(),
           appBar: AppBar(title: Text(title)),
           body: body,
         ),
@@ -72,7 +72,6 @@ class _StudentScreenState extends State<StudentScreen> {
       load: load,
       refreshOnResume: true,
       errorShell: (body) => Scaffold(
-        bottomNavigationBar: const SupportNote(),
         appBar: AppBar(
           title: const Text('Classync'),
           actions: [
@@ -151,35 +150,29 @@ class _StudentScreenState extends State<StudentScreen> {
           child: pages[selectedTabIndex],
         ),
       ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SupportNote(padBottom: false),
-          NavigationBar(
-            selectedIndex: selectedTabIndex,
-            onDestinationSelected: (index) {
-              setState(() => selectedTabIndex = index);
-              refresh();
-            },
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Dashboard',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.folder_outlined),
-                selectedIcon: Icon(Icons.folder),
-                label: 'Courses',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.school_outlined),
-                selectedIcon: Icon(Icons.school),
-                label: 'Curriculum',
-              ),
-              NavigationDestination(icon: Icon(Icons.menu), label: 'Menu'),
-            ],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedTabIndex,
+        onDestinationSelected: (index) {
+          setState(() => selectedTabIndex = index);
+          refresh();
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Dashboard',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder),
+            label: 'Courses',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.school_outlined),
+            selectedIcon: Icon(Icons.school),
+            label: 'Curriculum',
+          ),
+          NavigationDestination(icon: Icon(Icons.menu), label: 'Menu'),
         ],
       ),
     );
@@ -209,7 +202,10 @@ class _StudentScreenState extends State<StudentScreen> {
     List<Record> updates,
     bool comingSoon,
   ) {
-    final now = DateTime.now();
+    final theme = Theme.of(context);
+    final upcoming = upcomingUpdates(updates, semester, DateTime.now());
+    final fullName = profile['name'] as String;
+    final firstName = fullName.trim().split(RegExp(r'\s+')).first;
     final department = profile['department'] as String;
     final session = profile['session'] as String;
     final registration = profile['registration'] as String;
@@ -218,9 +214,18 @@ class _StudentScreenState extends State<StudentScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text(
+            'Welcome back, $firstName!',
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
         SummaryCard(
           icon: Icons.person_outline,
-          title: profile['name'] as String,
+          title: fullName,
           subtitle:
               '$department · $session\n'
               'Registration: $registration\n$semesterLabel',
@@ -236,41 +241,14 @@ class _StudentScreenState extends State<StudentScreen> {
               'Your CR has not set a running semester for this department and session.',
             ),
           ),
-        if (!comingSoon)
-          for (final kind in ['exam', 'assignment', 'class'])
-            nextUpdate(kind, semester, updates, now),
-      ],
-    );
-  }
-
-  Widget nextUpdate(
-    String kind,
-    String? semester,
-    List<Record> updates,
-    DateTime now,
-  ) {
-    final next = updates.where((row) {
-      if (row['kind'] != kind || row['semester'] != semester) {
-        return false;
-      }
-      final timestampText = '${row['date']}T${row['time']}';
-      final scheduledAt = DateTime.tryParse(timestampText);
-      return scheduledAt != null && !scheduledAt.isBefore(now);
-    }).firstOrNull;
-
-    final kindLabel = updateKinds[kind]!.toLowerCase();
-
-    return Card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeading('Next $kindLabel'),
-          if (next == null)
-            const ListTile(title: Text('Nothing scheduled.'))
-          else
-            UpdateTile(update: next, showCourse: true),
+        if (!comingSoon && semester != null) ...[
+          const SectionHeading('Upcoming updates'),
+          if (upcoming.isEmpty)
+            const ListTile(title: Text('Nothing scheduled.')),
+          for (final update in upcoming)
+            UpdateTile(update: update, showCourse: true),
         ],
-      ),
+      ],
     );
   }
 
@@ -439,11 +417,40 @@ class _StudentScreenState extends State<StudentScreen> {
           },
         ),
         ListTile(
+          leading: const Icon(Icons.key_outlined),
+          title: const Text('Set up password recovery'),
+          onTap: () => setUpRecovery(context, widget.account),
+        ),
+        ListTile(
           leading: const Icon(Icons.logout),
           title: const Text('Log out'),
           onTap: widget.onLogout,
         ),
+        ListTile(
+          leading: const Icon(Icons.help_outline),
+          title: const Text('Help & support'),
+          onTap: () => showSupportDialog(context),
+        ),
       ],
     );
   }
+}
+
+List<Record> upcomingUpdates(
+  List<Record> updates,
+  String? semester,
+  DateTime now,
+) {
+  const scheduledKinds = {'class', 'exam', 'assignment', 'notice'};
+  final scheduled = <(DateTime, Record)>[];
+  for (final update in updates) {
+    if (update['semester'] != semester ||
+        !scheduledKinds.contains(update['kind'])) {
+      continue;
+    }
+    final when = DateTime.tryParse('${update['date']}T${update['time']}');
+    if (when != null && !when.isBefore(now)) scheduled.add((when, update));
+  }
+  scheduled.sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final item in scheduled.take(5)) item.$2];
 }

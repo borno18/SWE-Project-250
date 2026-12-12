@@ -27,7 +27,7 @@ class ClassManagerTest(unittest.TestCase):
 
     def register(self, department='SWE', session=None):
         registration = f'{secrets.randbelow(10**18):018}'
-        data = {'name': 'Alex Student', 'registration': registration, 'password': 'student-test-only',
+        data = {'name': 'Alex Student', 'registration': registration, 'password': 'student-test-only', 'birth_date': '2003-02-28',
                 'department': department, 'session': session or self.session}
         return registration, self.call('POST', '/signup', data=data, status=201)['token']
 
@@ -41,22 +41,76 @@ class ClassManagerTest(unittest.TestCase):
 
     def test_signup_validates_inputs_and_restores_a_student_session(self):
         fields = {'name': 'Alex Student', 'registration': str(secrets.randbelow(10**18)),
-                  'password': 'student-test-only', 'department': 'SWE', 'session': self.session}
+                  'password': 'student-test-only', 'birth_date': '2003-02-28', 'department': 'SWE', 'session': self.session}
         for bad in ({'name': 'Alex-123'}, {'registration': 'ABC'}, {'session': '2022/23'},
                     {'session': '2022-25'}, {'session': ' 2022-23'},
                     {'password': 'short'}):
             self.call('POST', '/signup', data={**fields, **bad}, status=400)
-        token = self.call('POST', '/signup', data=fields, status=201)['token']
+        result = self.call('POST', '/signup', data=fields, status=201)
+        self.assertEqual(len(result['recovery_code']), 32)
+        token = result['token']
         self.call('POST', '/signup', data=fields, status=409)
         self.assertEqual(self.call('GET', '/session', token=token)['role'], 'student')
         self.assertEqual(self.home(token)['profile']['session'], self.session)
         self.assertEqual(len(self.home(token)['curriculum']), 73)
         with psycopg.connect(TEST_URL) as db:
-            stored = db.execute('SELECT password_hash FROM class_manager.students WHERE registration = %s',
-                                (fields['registration'],)).fetchone()[0]
-            self.assertTrue(stored.startswith('scrypt:'))
+            stored = db.execute('SELECT password_hash, birth_date FROM class_manager.students WHERE registration = %s',
+                                (fields['registration'],)).fetchone()
+            self.assertTrue(stored[0].startswith('scrypt:'))
+            self.assertEqual(stored[1].isoformat(), fields['birth_date'])
+        self.assertNotIn('birth_date', self.home(token)['profile'])
         self.call('POST', '/logout', token=token)
         self.call('GET', '/session', token=token, status=401)
+
+    def test_student_signup_requires_birth_date(self):
+        fields = {'name': 'Alex Student', 'registration': '0012', 'password': 'student-test-only',
+                  'department': 'SWE', 'session': self.session}
+        self.call('POST', '/signup', data=fields, status=400)
+        self.call('POST', '/signup', data={**fields, 'birth_date': '2003-02-30'}, status=400)
+
+    def test_student_can_choose_and_replace_recovery_code(self):
+        registration = str(secrets.randbelow(10**18))
+        signup = {'name': 'Alex Student', 'registration': registration, 'password': 'student-test-only',
+                  'department': 'SWE', 'session': self.session, 'birth_date': '2003-02-28'}
+        for invalid in ('letterswithoutdigits', '123456789012', 'A12 no spaces here'):
+            self.call('POST', '/signup', data={**signup, 'recovery_code': invalid}, status=400)
+        chosen = 'QuietOrbit2027'
+        result = self.call('POST', '/signup', data={**signup, 'recovery_code': chosen}, status=201)
+        self.assertNotIn('recovery_code', result)
+        with psycopg.connect(TEST_URL) as db:
+            saved = db.execute('SELECT recovery_hash FROM class_manager.students WHERE registration = %s',
+                               (registration,)).fetchone()[0]
+            self.assertTrue(saved.startswith('scrypt:'))
+            self.assertNotIn(chosen, saved)
+
+        reset = {'registration': registration, 'birth_date': signup['birth_date'],
+                 'recovery_code': chosen, 'new_password': 'student-reset-password',
+                 'new_recovery_code': 'BlueRiver2041'}
+        self.call('POST', '/student/reset-password', data={**reset, 'recovery_code': chosen.lower()}, status=401)
+        self.call('POST', '/student/reset-password', data={**reset, 'birth_date': '2003-02-27'}, status=401)
+        self.assertEqual(self.call('POST', '/student/reset-password', data=reset), {'ok': True})
+        self.call('POST', '/student/reset-password', data=reset, status=401)
+        self.call('GET', '/session', token=result['token'], status=401)
+        self.call('POST', '/student/reset-password',
+                  data={**reset, 'recovery_code': reset['new_recovery_code'], 'new_recovery_code': 'PurpleMoon2051'})
+
+    def test_student_recovery_setup_and_one_time_code(self):
+        registration, token = self.register()
+        credentials = {'registration': registration, 'password': 'student-test-only'}
+        self.call('POST', '/student/recovery', token=token,
+                  data={'birth_date': '2003-02-30', 'current_password': credentials['password']}, status=400)
+        setup = {'birth_date': '2003-02-28', 'current_password': credentials['password']}
+        code = self.call('POST', '/student/recovery', token=token, data=setup)['recovery_code']
+        reset = {'registration': registration, 'birth_date': setup['birth_date'],
+                 'recovery_code': code, 'new_password': 'student-reset-password'}
+        self.call('POST', '/student/reset-password', data={**reset, 'birth_date': '2003-02-27'}, status=401)
+        self.call('POST', '/student/reset-password', data={**reset, 'recovery_code': '0' * 32}, status=401)
+        result = self.call('POST', '/student/reset-password', data=reset)
+        self.assertNotEqual(result['recovery_code'], code)
+        self.call('POST', '/student/reset-password', data=reset, status=401)
+        self.call('GET', '/session', token=token, status=401)
+        self.call('POST', '/login/student', data=credentials, status=401)
+        self.call('POST', '/login/student', data={**credentials, 'password': reset['new_password']})
 
     def test_cr_identity_and_course_writes_are_scoped(self):
         first, data = self.cr_signup()
@@ -94,8 +148,11 @@ class ClassManagerTest(unittest.TestCase):
                       data={'kind': kind, 'title': 'Upcoming', 'date': '2027-03-01',
                             'time': '13:00', 'room': 'Room 830'}, status=201)
 
+        self.call('POST', update_path, token=first,
+                  data={'kind': 'notice', 'title': 'Bring your notes', 'date': '2027-03-01',
+                        'time': '12:00'}, status=201)
         self.assertEqual({row['kind'] for row in self.home(student)['updates']},
-                         {'class', 'exam', 'assignment', 'resource'})
+                         {'class', 'exam', 'assignment', 'notice', 'resource'})
         self.assertEqual(self.home(outsider)['updates'], [])
         row = next(item for item in self.home(student)['updates'] if item['kind'] == 'resource')
         edit_path = f"{update_path}/{row['id']}"
@@ -107,6 +164,51 @@ class ClassManagerTest(unittest.TestCase):
         self.call('POST', '/cr/semester', token=first, data={'semester': 'Year 2, semester 1'})
         self.assertEqual(self.home(student)['semester'], 'Year 2, semester 1')
         self.assertEqual(self.home(outsider)['semester'], 'Year 3, semester 1')
+
+    def test_batch_routine_publishes_atomically_and_is_batch_scoped(self):
+        cr, _ = self.cr_signup()
+        other, _ = self.cr_signup(session=self.other_session)
+        registration, student = self.register()
+        routine = self.call('GET', '/cr/routine', token=cr)
+        self.call('GET', '/cr/routine', token=student, status=403)
+        course, next_course = routine['courses'][:2]
+        other_course = self.call('GET', '/cr/routine', token=other)['courses'][0]
+        course_path = f"/cr/courses/{course['id']}"
+        self.call('POST', f'{course_path}/updates', token=cr,
+                  data={'kind': 'resource', 'title': 'Notes', 'category': 'notes',
+                        'url': 'https://example.com/notes'}, status=201)
+        slot = {'course_id': course['id'], 'weekday': 2, 'time': '09:00',
+                'end_time': '11:00', 'room': '830', 'instructor': 'SSC'}
+        payload = {'version': routine['version'], 'slots': [slot]}
+        self.call('POST', '/cr/routine', token=cr, data={**payload, 'slots': [
+            {**slot, 'course_id': other_course['id']},
+        ]}, status=400)
+        self.call('POST', '/cr/routine', token=cr, data={**payload, 'slots': [
+            slot, {**slot, 'course_id': next_course['id'], 'time': '10:00'},
+        ]}, status=400)
+        self.assertEqual(self.call('GET', '/cr/routine', token=cr)['slots'], [])
+        self.call('POST', '/cr/routine', token=cr, data={**payload, 'slots': [
+            slot, {**slot, 'course_id': next_course['id'], 'time': '11:00', 'end_time': '12:00'},
+        ]})
+        self.call('POST', '/cr/routine', token=cr, data=payload, status=409)
+        published = self.call('GET', '/cr/routine', token=cr)
+        self.assertEqual(len(published['slots']), 2)
+        self.assertEqual(self.call('GET', '/cr/routine', token=other)['slots'], [])
+        code = self.call('POST', f'{course_path}/code', token=cr)['code']
+        self.call('POST', f"/student/courses/{course['id']}/request", token=student,
+                  data={'code': code}, status=201)
+        self.call('POST', f'{course_path}/members/{registration}', token=cr, data={'action': 'approve'})
+        updates = self.home(student)['updates']
+        self.assertEqual(len([row for row in updates if row['kind'] == 'weekly']), 2)
+        weekly = next(row for row in updates if row['kind'] == 'weekly')
+        self.assertEqual((weekly['end_time'], weekly['instructor']), ('11:00', 'SSC'))
+        # A per-course edit invalidates an open batch editor.
+        self.call('POST', f"{course_path}/updates/{weekly['id']}", token=cr,
+                  data={'kind': 'weekly', 'title': 'Lab', 'weekday': 2, 'time': '09:30', 'room': '830'})
+        self.call('POST', '/cr/routine', token=cr, data={'version': published['version'], 'slots': []}, status=409)
+        latest = self.call('GET', '/cr/routine', token=cr)
+        self.call('POST', '/cr/routine', token=cr, data={'version': latest['version'], 'slots': []})
+        self.assertEqual([row['kind'] for row in self.home(student)['updates']], ['resource'])
 
     def test_cr_can_change_password_and_revoke_other_sign_ins(self):
         token, data = self.cr_signup()

@@ -1,26 +1,41 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-class SupportNote extends StatelessWidget {
-  const SupportNote({super.key, this.padBottom = true});
+import 'server_widgets.dart';
 
-  final bool padBottom;
+const supportEmail = 'admin.classsync@gmail.com';
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SafeArea(
-      top: false,
-      bottom: padBottom,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: SelectableText(
-          'For any questions, contact admin.classsync@gmail.com',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+Future<void> showSupportDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Help & support'),
+      content: const SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('For help with your account or class, email us at'),
+            SizedBox(height: 8),
+            SelectableText(supportEmail),
+          ],
         ),
       ),
-    );
-  }
+      actions: [
+        TextButton(
+          onPressed: () async {
+            await Clipboard.setData(const ClipboardData(text: supportEmail));
+            if (dialogContext.mounted) {
+              showMessage(dialogContext, 'Support email copied.');
+            }
+          },
+          child: const Text('Copy email'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 }

@@ -9,6 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:class_manager/api.dart';
 import 'package:class_manager/degree_data.dart';
 import 'package:class_manager/main.dart';
+import 'package:class_manager/routine_editor.dart';
+import 'package:class_manager/student_screen.dart';
+import 'package:class_manager/update_tile.dart';
+import 'package:class_manager/support_note.dart';
 
 http.Response jsonResponse(Record data, [int status = 200]) => http.Response(
   jsonEncode(data),
@@ -38,6 +42,153 @@ Future<void> openApp(
 }
 
 void main() {
+  testWidgets('Update badges distinguish events in both themes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      final colors = <Color?>{};
+      for (final kind in ['exam', 'assignment', 'class', 'weekly', 'notice']) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: Scaffold(
+              body: SizedBox(
+                width: 290,
+                child: UpdateTile(
+                  update: {
+                    'kind': kind,
+                    'title': 'Weekly class',
+                    'weekday': 0,
+                    'date': '2027-01-22',
+                    'time': '10:00',
+                    'end_time': '12:00',
+                    'room': '830',
+                    'instructor': 'SSC',
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final label = find.text(updateKinds[kind]!);
+        expect(label, findsOneWidget);
+        colors.add(tester.widget<Text>(label).style!.color);
+        if (kind == 'weekly') {
+          expect(find.text('Sunday at 10:00–12:00'), findsOneWidget);
+          expect(find.text('SSC · Room 830'), findsOneWidget);
+        }
+      }
+      expect(colors.length, 5);
+    }
+  });
+
+  testWidgets('CR imports a timetable, previews it, and publishes once', (
+    tester,
+  ) async {
+    Record? submitted;
+    final client = MockClient((request) async {
+      expect(request.url.path, '/cr/routine');
+      if (request.method == 'POST') {
+        submitted = jsonDecode(request.body) as Record;
+        return jsonResponse({'ok': true});
+      }
+      return jsonResponse({
+        'semester': 'Year 3, semester 1',
+        'version': 'initial',
+        'courses': [
+          {'id': 4, 'code': 'SWE0619-3124', 'name': 'Database'},
+        ],
+        'slots': [],
+      });
+    });
+    addTearDown(client.close);
+    final account = Account(Api(client: client), 'token', 'cr');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            return Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RoutineEditor(account: account),
+                  ),
+                ),
+                child: const Text('Open editor'),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste from spreadsheet'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField),
+      'Sunday\tSWE 0619-3124\t11:00\t13:00\t830\tSSC',
+    );
+    await tester.tap(find.text('Replace draft and preview'));
+    await tester.pumpAndSettle();
+    expect(find.text('Weekly timetable'), findsOneWidget);
+    expect(submitted, isNull);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('11:00–13:00'), findsOneWidget);
+    await tester.tap(find.text('Publish routine'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    expect(submitted, {
+      'version': 'initial',
+      'slots': [
+        {
+          'weekday': 0,
+          'course_id': 4,
+          'time': '11:00',
+          'end_time': '13:00',
+          'room': '830',
+          'instructor': 'SSC',
+        },
+      ],
+    });
+  });
+
+  test('Upcoming updates shows the earliest five across kinds', () {
+    Record item(String kind, int day, {String semester = 'current'}) => {
+      'kind': kind,
+      'date': '2030-01-${day.toString().padLeft(2, '0')}',
+      'time': '14:00',
+      'semester': semester,
+    };
+    final result = upcomingUpdates(
+      [
+        item('notice', 9),
+        item('exam', 7),
+        item('class', 6),
+        item('assignment', 5),
+        item('notice', 4),
+        item('exam', 3),
+        item('class', 1),
+        item('resource', 2),
+        item('weekly', 2),
+        item('exam', 2, semester: 'old'),
+      ],
+      'current',
+      DateTime(2030, 1, 2),
+    );
+    expect(result.map((row) => row['date']), [
+      '2030-01-03',
+      '2030-01-04',
+      '2030-01-05',
+      '2030-01-06',
+      '2030-01-07',
+    ]);
+  });
+
   test('Sessions must match the 2022-23 format exactly', () {
     expect(validSession('2022-23'), isTrue);
     expect(validSession('2099-00'), isTrue);
@@ -212,9 +363,27 @@ void main() {
       await tester.tap(find.text('SWE').last);
       await tester.pumpAndSettle();
       await tester.enterText(
+        find.widgetWithText(TextFormField, 'Date of birth'),
+        '2003-01-02',
+      );
+      await tester.enterText(
         find.widgetWithText(TextFormField, 'Password'),
         'test-password',
       );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Choose a recovery code'),
+        'QuietOrbit2027',
+      );
+      await tester.ensureVisible(find.byTooltip('Show password'));
+      await tester.tap(find.byTooltip('Show password'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText).last).obscureText,
+        isFalse,
+      );
+      await tester.tap(find.byTooltip('Hide password'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Create account'));
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
       expect(find.text('Use consecutive years like 2022-23.'), findsOneWidget);
@@ -232,9 +401,11 @@ void main() {
         'session': '2022-23',
         'department': 'SWE',
         'password': 'test-password',
+        'birth_date': '2003-01-02',
+        'recovery_code': 'QuietOrbit2027',
       });
       expect(find.text('Alex Student'), findsOneWidget);
-      expect(find.text('Next exam'), findsOneWidget);
+      expect(find.text('Upcoming updates'), findsOneWidget);
 
       await tester.tap(find.text('Courses'));
       await tester.pumpAndSettle();
@@ -328,7 +499,7 @@ void main() {
               'kind': 'resource',
               'title': 'Lecture Slides',
               'category': 'teacher',
-              'url': 'https://example.com/slides',
+              'url': 'https://drive.google.com/file/d/slides/view',
             },
           ],
         });
@@ -351,6 +522,8 @@ void main() {
         'registration': '0012',
         'password': 'test-password',
       });
+      expect(find.text('Welcome back, Alex!'), findsOneWidget);
+      expect(find.textContaining(supportEmail), findsNothing);
       expect(find.text('Midterm Exam'), findsOneWidget);
       expect(find.text('Extra Class'), findsOneWidget);
 
@@ -358,15 +531,24 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Circuits'));
       await tester.pumpAndSettle();
+      expect(find.textContaining(supportEmail), findsNothing);
       expect(find.text('Course updates'), findsOneWidget);
+      await tester.tap(find.text('Resources'));
+      await tester.pumpAndSettle();
       expect(find.text('Lecture Slides'), findsOneWidget);
+      expect(
+        find.text('Open in Google Drive · drive.google.com'),
+        findsOneWidget,
+      );
       await tester.scrollUntilVisible(
         find.text('No links published.'),
         200,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ).last,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .last,
       );
       expect(find.text('No links published.'), findsOneWidget);
 
@@ -380,6 +562,13 @@ void main() {
       await tester.tap(find.text('Menu'));
       await tester.pumpAndSettle();
       expect(find.text('Estimated CGPA'), findsNothing);
+      await tester.ensureVisible(find.text('Help & support'));
+      await tester.tap(find.text('Help & support'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectableText), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Class routine'));
 
       await tester.tap(find.text('Class routine'));
       await tester.pumpAndSettle();
@@ -459,8 +648,16 @@ void main() {
               'enrollment_code': enrollmentCode,
             },
             'members': [
-              {'name': 'Pending Student', 'registration': '101', 'status': 'pending'},
-              {'name': 'Approved Student', 'registration': '102', 'status': 'approved'},
+              {
+                'name': 'Pending Student',
+                'registration': '101',
+                'status': 'pending',
+              },
+              {
+                'name': 'Approved Student',
+                'registration': '102',
+                'status': 'approved',
+              },
             ],
             'updates': updates,
           });
@@ -575,7 +772,7 @@ void main() {
             of: find.byType(ListView),
             matching: find.byType(Scrollable),
           )
-          .last;
+          .first;
       await tester.scrollUntilVisible(
         find.text('Publish course update'),
         200,
@@ -648,6 +845,57 @@ void main() {
 
       expect(deletedUpdate, isTrue);
       expect(find.text('Updated Syllabus'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('Add weekly class'),
+        -200,
+        scrollable: courseListScrollable,
+      );
+      await tester.tap(find.text('Add weekly class'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Title or topic'),
+        'Lab session',
+      );
+      await tester.tap(find.text('Sunday').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tuesday').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Time'),
+        '10:30',
+      );
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'Room, venue, or submission location',
+        ),
+        'Lab 1',
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(publishedUpdate, {
+        'title': 'Lab session',
+        'kind': 'weekly',
+        'weekday': 2,
+        'time': '10:30',
+        'room': 'Lab 1',
+      });
+      expect(find.text('Lab session'), findsOneWidget);
+      await tester.tap(find.byTooltip('Edit weekly class'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Time'),
+        '11:30',
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(editedUpdate?['time'], '11:30');
+      await tester.tap(find.byTooltip('Delete weekly class'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lab session'), findsNothing);
     },
   );
 

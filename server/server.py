@@ -1,4 +1,6 @@
 import hashlib
+import hmac
+import json
 import os
 import re
 import secrets
@@ -15,7 +17,10 @@ from flask_limiter.util import get_remote_address
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from validation import department_session, field, password_field, running_semester, update_values
+from validation import (
+    birth_date, chosen_recovery_code, department_session, field, password_field,
+    routine_slots, running_semester, update_values,
+)
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_ORIGINS = 'http://localhost:7350,http://127.0.0.1:7350'
@@ -143,6 +148,12 @@ def create_app(database=None):
     def api_error(error):
         return {'error': error.description}, error.code
 
+    def new_recovery(date_of_birth, chosen_code):
+        if chosen_code is not None:
+            return {}, generate_password_hash(f'{date_of_birth}:{chosen_code}')
+        code = secrets.token_hex(16)
+        return {'recovery_code': code}, token_hash(f'{date_of_birth}:{code}')
+
     @app.get('/health')
     def health():
         db().execute('SELECT 1 FROM cohorts LIMIT 1')
@@ -160,14 +171,20 @@ def create_app(database=None):
             abort(400, 'Use digits only for your registration number.')
         department, session = department_session(data)
         password = password_field(data, minimum=8)
+        date_of_birth = birth_date(data)
+        chosen_code = chosen_recovery_code(data, 'recovery_code', password)
+        recovery, recovery_hash = new_recovery(date_of_birth, chosen_code)
         with db().transaction():
             inserted = db().execute(
-                'INSERT INTO students VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING',
-                (registration, name, department, session, generate_password_hash(password)),
+                '''INSERT INTO students
+                   (registration, name, department, session, password_hash, recovery_hash, birth_date)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING''',
+                (registration, name, department, session, generate_password_hash(password), recovery_hash, date_of_birth),
             ).rowcount
         if not inserted:
             abort(409, 'That registration number already has an account.')
-        return new_login('student', registration), 201
+        result = new_login('student', registration)
+        return {**result, **recovery}, 201
 
     @app.post('/login/student')
     @limiter.limit('12/minute')
@@ -175,10 +192,66 @@ def create_app(database=None):
         data = body()
         registration = field(data, 'registration', 'registration number', 24)
         password = password_field(data)
-        account = db().execute('SELECT password_hash FROM students WHERE registration = %s', (registration,)).fetchone()
-        if not check_password_hash(account['password_hash'] if account else missing_user_hash, password) or not account:
-            abort(401, 'Check your registration number and password.')
-        return new_login('student', registration)
+        with db().transaction():
+            account = db().execute(
+                'SELECT password_hash FROM students WHERE registration = %s FOR SHARE', (registration,),
+            ).fetchone()
+            if not check_password_hash(account['password_hash'] if account else missing_user_hash, password) or not account:
+                abort(401, 'Check your registration number and password.')
+            return new_login('student', registration)
+
+    @app.post('/student/recovery')
+    @require('student')
+    @limiter.limit('6/minute')
+    def set_student_recovery():
+        data = body()
+        current_password = password_field(data, 'current_password')
+        date_of_birth = birth_date(data)
+        chosen_code = chosen_recovery_code(data, 'recovery_code', current_password)
+        recovery, recovery_hash = new_recovery(date_of_birth, chosen_code)
+        registration = g.login['registration']
+        with db().transaction():
+            account = db().execute(
+                'SELECT password_hash FROM students WHERE registration = %s FOR UPDATE', (registration,),
+            ).fetchone()
+            if not check_password_hash(account['password_hash'], current_password):
+                abort(401, 'Check your current password.')
+            db().execute('UPDATE students SET recovery_hash = %s, birth_date = %s WHERE registration = %s',
+                         (recovery_hash, date_of_birth, registration))
+        return {'ok': True, **recovery}
+
+    @app.post('/student/reset-password')
+    @limiter.limit('6/minute')
+    def reset_student_password():
+        data = body()
+        registration = field(data, 'registration', 'registration number', 24)
+        date_of_birth = birth_date(data)
+        recovery_code = field(data, 'recovery_code', 'recovery code', 32)
+        password = password_field(data, 'new_password', minimum=8)
+        replacement_code = chosen_recovery_code(data, 'new_recovery_code', password)
+        if replacement_code is not None and replacement_code.casefold() == recovery_code.casefold():
+            abort(400, 'Choose a recovery code different from your previous code.')
+        with db().transaction():
+            account = db().execute(
+                'SELECT recovery_hash, birth_date FROM students WHERE registration = %s FOR UPDATE', (registration,),
+            ).fetchone()
+            stored_hash = account['recovery_hash'] if account else None
+            if stored_hash and len(stored_hash) == 64:
+                # Previously issued random codes were case-insensitive SHA-256 hashes.
+                supplied_hash = token_hash(f'{date_of_birth}:{recovery_code.lower()}')
+                matches = hmac.compare_digest(stored_hash, supplied_hash)
+            else:
+                matches = check_password_hash(stored_hash or missing_user_hash, f'{date_of_birth}:{recovery_code}')
+            stored_birth_date = account['birth_date'] if account else None
+            if not matches or stored_birth_date is None or stored_birth_date.isoformat() != date_of_birth:
+                abort(401, 'Check your registration number, date of birth, and recovery code.')
+            recovery, new_hash = new_recovery(date_of_birth, replacement_code)
+            db().execute(
+                'UPDATE students SET password_hash = %s, recovery_hash = %s WHERE registration = %s',
+                (generate_password_hash(password), new_hash, registration),
+            )
+            db().execute('DELETE FROM logins WHERE registration = %s', (registration,))
+        return {'ok': True, **recovery}
 
     @app.post('/signup/cr')
     @limiter.limit('8/minute')
@@ -339,6 +412,64 @@ def create_app(database=None):
         )
         return {'cohort': cohort, 'courses': courses, 'coming_soon': cohort['department'] != 'SWE'}
 
+    def weekly_routine(cohort):
+        return rows(
+            """SELECT u.id, u.course_id, u.title, u.weekday, u.time, u.end_time, u.room, u.instructor
+               FROM updates u JOIN courses c ON c.id = u.course_id
+               WHERE c.cohort_id = %s AND c.semester = %s AND u.kind = 'weekly'
+               ORDER BY u.weekday, u.time, u.id""",
+            cohort['id'], cohort['semester'],
+        )
+
+    def routine_version(cohort, slots):
+        return token_hash(json.dumps([cohort['semester'], slots], sort_keys=True))
+
+    def lock_cr_cohort():
+        return db().execute(
+            'SELECT id, semester FROM cohorts WHERE id = %s FOR UPDATE',
+            (g.login['cr_cohort_id'],),
+        ).fetchone()
+
+    @app.get('/cr/routine')
+    @require('cr')
+    def get_routine():
+        cohort = my_cohort()
+        courses = rows(
+            'SELECT id, code, name FROM courses WHERE cohort_id = %s AND semester = %s ORDER BY code',
+            cohort['id'], cohort['semester'],
+        )
+        slots = weekly_routine(cohort)
+        return {'semester': cohort['semester'], 'courses': courses, 'slots': slots,
+                'version': routine_version(cohort, slots)}
+
+    @app.post('/cr/routine')
+    @require('cr')
+    def publish_routine():
+        request.max_content_length = 128 * 1024
+        data = body()
+        with db().transaction():
+            cohort = lock_cr_cohort()
+            if data.get('version') != routine_version(cohort, weekly_routine(cohort)):
+                abort(409, 'The published routine changed. Reopen the editor to load it.')
+            courses = rows('SELECT id, code FROM courses WHERE cohort_id = %s AND semester = %s',
+                           cohort['id'], cohort['semester'])
+            if not courses:
+                abort(400, 'No courses are available in the current semester.')
+            slots = routine_slots(data, {course['id']: course['code'] for course in courses})
+            db().execute(
+                """DELETE FROM updates USING courses c
+                   WHERE updates.course_id = c.id AND updates.kind = 'weekly'
+                   AND c.cohort_id = %s AND c.semester = %s""",
+                (cohort['id'], cohort['semester']),
+            )
+            for weekday, start, end, course_id, room, instructor, title in slots:
+                db().execute(
+                    """INSERT INTO updates (course_id, kind, title, weekday, time, end_time, room, instructor)
+                       VALUES (%s, 'weekly', %s, %s, %s, %s, %s, %s)""",
+                    (course_id, title, weekday, start, end, room, instructor),
+                )
+        return {'ok': True}
+
     @app.post('/cr/semester')
     @require('cr')
     def change_semester():
@@ -398,6 +529,7 @@ def create_app(database=None):
         course_or_404(course_id)
         values = update_values(body())
         with db().transaction():
+            lock_cr_cohort()
             db().execute(
                 '''INSERT INTO updates (course_id, kind, title, date, time, room, weekday, category, url)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)''',
@@ -411,10 +543,14 @@ def create_app(database=None):
         course_or_404(course_id)
         values = update_values(body())
         with db().transaction():
+            lock_cr_cohort()
             changed = db().execute(
                 '''UPDATE updates SET kind = %s, title = %s, date = %s, time = %s,
-                     room = %s, weekday = %s, category = %s, url = %s WHERE course_id = %s AND id = %s''',
-                (*values, course_id, update_id),
+                     room = %s, weekday = %s, category = %s, url = %s,
+                     end_time = CASE WHEN %s = 'weekly' AND end_time > %s THEN end_time END,
+                     instructor = CASE WHEN %s = 'weekly' THEN instructor END
+                     WHERE course_id = %s AND id = %s''',
+                (*values, values[0], values[3], values[0], course_id, update_id),
             ).rowcount
         if not changed:
             abort(404, 'Update not found.')
@@ -425,6 +561,7 @@ def create_app(database=None):
     def delete_update(course_id, update_id):
         course_or_404(course_id)
         with db().transaction():
+            lock_cr_cohort()
             deleted = db().execute('DELETE FROM updates WHERE course_id = %s AND id = %s',
                                    (course_id, update_id)).rowcount
         if not deleted:

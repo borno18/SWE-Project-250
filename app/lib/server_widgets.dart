@@ -204,23 +204,24 @@ Widget textEntry(
         return null;
       };
 
+  if (password) {
+    return PasswordEntry(
+      label: label,
+      initial: initial,
+      hint: hint,
+      validator: effectiveValidator,
+      onSaved: (value) => save(value!),
+    );
+  }
+
   return Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextFormField(
       initialValue: initial,
-      obscureText: password,
-      autocorrect: !password,
-      enableSuggestions: !password,
       keyboardType: keyboard,
       decoration: InputDecoration(labelText: label, hintText: hint),
       validator: effectiveValidator,
-      onSaved: (value) {
-        if (password) {
-          save(value!);
-        } else {
-          save(value!.trim());
-        }
-      },
+      onSaved: (value) => save(value!.trim()),
     ),
   );
 }
@@ -249,4 +250,62 @@ Widget dropdownEntry<T>(
 
 void showMessage(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}
+
+class PasswordEntry extends StatefulWidget {
+  const PasswordEntry({
+    super.key,
+    required this.label,
+    this.initial,
+    this.hint,
+    this.validator,
+    this.onSaved,
+    this.onSubmitted,
+    this.secretName = 'password',
+  });
+
+  final String label;
+  final String? initial;
+  final String? hint;
+  final FormFieldValidator<String>? validator;
+  final FormFieldSetter<String>? onSaved;
+  final ValueChanged<String>? onSubmitted;
+  final String secretName;
+
+  @override
+  State<PasswordEntry> createState() => _PasswordEntryState();
+}
+
+class _PasswordEntryState extends State<PasswordEntry> {
+  bool visible = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        initialValue: widget.initial,
+        obscureText: !visible,
+        autocorrect: false,
+        enableSuggestions: false,
+        textInputAction: widget.onSubmitted != null
+            ? TextInputAction.done
+            : null,
+        onFieldSubmitted: widget.onSubmitted,
+        validator: widget.validator,
+        onSaved: widget.onSaved,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: widget.hint,
+          suffixIcon: IconButton(
+            tooltip: visible
+                ? 'Hide ${widget.secretName}'
+                : 'Show ${widget.secretName}',
+            icon: Icon(visible ? Icons.visibility_off : Icons.visibility),
+            onPressed: () => setState(() => visible = !visible),
+          ),
+        ),
+      ),
+    );
+  }
 }

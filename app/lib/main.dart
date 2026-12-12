@@ -110,14 +110,12 @@ class _ClassManagerState extends State<ClassManager> {
   Widget activeScreen() {
     if (restoring) {
       return const Scaffold(
-        bottomNavigationBar: SupportNote(),
         body: Center(child: CircularProgressIndicator()),
       );
     }
     final failure = restoreError;
     if (failure != null) {
       return Scaffold(
-        bottomNavigationBar: const SupportNote(),
         appBar: AppBar(title: const Text('Classync')),
         body: Center(
           child: Column(
@@ -134,6 +132,10 @@ class _ClassManagerState extends State<ClassManager> {
                   if (mounted) setState(() => restoreError = null);
                 },
                 child: const Text('Use another account'),
+              ),
+              TextButton(
+                onPressed: () => showSupportDialog(context),
+                child: const Text('Contact support'),
               ),
             ],
           ),

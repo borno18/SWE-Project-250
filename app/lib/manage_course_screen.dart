@@ -6,7 +6,6 @@ import 'app_theme.dart';
 import 'degree_data.dart';
 import 'server_widgets.dart';
 import 'update_tile.dart';
-import 'support_note.dart';
 
 class ManageCourseScreen extends StatefulWidget {
   const ManageCourseScreen({
@@ -44,7 +43,11 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
     }
   }
 
-  Future<void> publish(VoidCallback refresh, [Record? update]) async {
+  Future<void> publish(
+    VoidCallback refresh, {
+    Record? update,
+    bool weeklyOnly = false,
+  }) async {
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -52,6 +55,7 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
         account: widget.account,
         path: '$coursePath/updates',
         update: update,
+        weeklyOnly: weeklyOnly,
       ),
     );
     if (saved == true && mounted) refresh();
@@ -60,7 +64,6 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      bottomNavigationBar: const SupportNote(),
       appBar: AppBar(title: const Text('Manage course')),
       body: ServerView(
         load: () => widget.account.get(coursePath),
@@ -68,6 +71,16 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
           final course = data['course'] as Record;
           final enrollmentCode = course['enrollment_code'] as String?;
           final members = records(data, 'members');
+          final updates = records(data, 'updates');
+          final weeklyClasses =
+              updates.where((update) => update['kind'] == 'weekly').toList()
+                ..sort((a, b) {
+                  final dayOrder = (a['weekday'] as int).compareTo(
+                    b['weekday'] as int,
+                  );
+                  if (dayOrder != 0) return dayOrder;
+                  return (a['time'] as String).compareTo(b['time'] as String);
+                });
           final pendingMembers = members
               .where((member) => member['status'] == 'pending')
               .toList();
@@ -168,37 +181,57 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
                   subtitle: Text('${member['registration']} · Enrolled'),
                 ),
               const Divider(),
+              const SectionHeading('Class routine'),
+              if (weeklyClasses.isEmpty)
+                const ListTile(title: Text('No weekly classes scheduled.')),
+              OutlinedButton.icon(
+                onPressed: working
+                    ? null
+                    : () => publish(refresh, weeklyOnly: true),
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: const Text('Add weekly class'),
+              ),
+              for (final update in weeklyClasses)
+                editableUpdate(update, refresh, weeklyOnly: true),
+              const Divider(),
               FilledButton.icon(
                 onPressed: working ? null : () => publish(refresh),
                 icon: const Icon(Icons.add),
                 label: const Text('Publish course update'),
               ),
-              for (final update in records(data, 'updates'))
-                UpdateTile(
-                  update: update,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Edit update',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: working
-                            ? null
-                            : () => publish(refresh, update),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete update',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: working
-                            ? null
-                            : () => deleteUpdate(update, refresh),
-                      ),
-                    ],
-                  ),
-                ),
+              for (final update in updates)
+                if (update['kind'] != 'weekly') editableUpdate(update, refresh),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget editableUpdate(
+    Record update,
+    VoidCallback refresh, {
+    bool weeklyOnly = false,
+  }) {
+    return UpdateTile(
+      update: update,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: weeklyOnly ? 'Edit weekly class' : 'Edit update',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: working
+                ? null
+                : () =>
+                      publish(refresh, update: update, weeklyOnly: weeklyOnly),
+          ),
+          IconButton(
+            tooltip: weeklyOnly ? 'Delete weekly class' : 'Delete update',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: working ? null : () => deleteUpdate(update, refresh),
+          ),
+        ],
       ),
     );
   }
@@ -247,18 +280,22 @@ class UpdateEditor extends StatefulWidget {
     required this.account,
     required this.path,
     this.update,
+    this.weeklyOnly = false,
   });
 
   final Account account;
   final String path;
   final Record? update;
+  final bool weeklyOnly;
 
   @override
   State<UpdateEditor> createState() => _UpdateEditorState();
 }
 
 class _UpdateEditorState extends State<UpdateEditor> {
-  late String kind = widget.update?['kind'] as String? ?? 'class';
+  late String kind =
+      widget.update?['kind'] as String? ??
+      (widget.weeklyOnly ? 'weekly' : 'class');
   final data = <String, dynamic>{};
 
   @override
@@ -268,22 +305,23 @@ class _UpdateEditorState extends State<UpdateEditor> {
     final String actionLabel;
     final String savePath;
     if (existingUpdate == null) {
-      title = 'Publish course update';
-      actionLabel = 'Publish';
+      title = widget.weeklyOnly ? 'Add weekly class' : 'Publish course update';
+      actionLabel = widget.weeklyOnly ? 'Save' : 'Publish';
       savePath = widget.path;
     } else {
-      title = 'Edit course update';
+      title = widget.weeklyOnly ? 'Edit weekly class' : 'Edit course update';
       actionLabel = 'Save';
       savePath = '${widget.path}/${existingUpdate['id']}';
     }
 
     final formFields = <Widget>[
-      dropdownEntry(
-        'Type',
-        updateKinds,
-        initial: kind,
-        changed: (value) => setState(() => kind = value!),
-      ),
+      if (!widget.weeklyOnly)
+        dropdownEntry(
+          'Type',
+          updateKinds,
+          initial: kind,
+          changed: (value) => setState(() => kind = value!),
+        ),
       textEntry(
         'Title or topic',
         (value) => data['title'] = value,
@@ -339,11 +377,12 @@ class _UpdateEditorState extends State<UpdateEditor> {
           initial: existingUpdate?['time'] as String?,
           keyboard: TextInputType.datetime,
         ),
-        textEntry(
-          'Room, venue, or submission location',
-          (value) => data['room'] = value,
-          initial: existingUpdate?['room'] as String?,
-        ),
+        if (kind != 'notice')
+          textEntry(
+            'Room, venue, or submission location',
+            (value) => data['room'] = value,
+            initial: existingUpdate?['room'] as String?,
+          ),
       ]);
     }
 

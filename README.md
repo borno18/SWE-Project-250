@@ -8,9 +8,15 @@ Classync is a Flutter application for course enrollment and batch coordination. 
 | --- | --- |
 | View available courses, the degree curriculum, and the class routine. | Set the current semester and generate course enrollment codes. |
 | Submit an enrollment request with a course code and check its status. | Approve or decline enrollment requests. |
-| Open approved courses to view classes, exams, assignments, and resource links. | Publish and manage classes, schedules, assignments, and resource links. |
+| Open approved courses to view classes, exams, assignments, notices, and resource links. | Publish and manage classes, schedules, assignments, notices, and resource links. |
 
 SWE batches share a degree curriculum. Each batch has its own course enrollments, announcements, and CR account. Students from other departments can register and see a **Coming soon** message in their academic sections.
+
+The dashboard shows the next five dated updates for the current semester. Each enrolled course has Updates and Resources tabs with its full history.
+
+New students can choose a recovery code at signup or have Classync generate one. A chosen code is case-sensitive and uses 12 to 32 characters, with at least one letter and one digit. Existing students can set one up from **Menu → Set up password recovery** after signing in. A password reset requires the date of birth and the recovery code. It replaces the code and ends the student's existing sessions.
+
+CRs can open **Edit batch routine** from the CR dashboard to draft the current semester's weekly timetable. Add classes by day or paste spreadsheet rows with Day, Course code, Start time, End time, Room, and optional Instructor. Use 24-hour times. Preview the grid before publishing the whole routine. Older weekly entries with only a start time need an end time before they can be republished.
 
 ## Architecture
 
@@ -57,6 +63,8 @@ python -m venv .venv
 ```
 
 The API listens on port 8080. On the standard Android emulator, run `flutter run` from `app/` to use the local API.
+
+Apply the recovery, notices, and routine time ranges migrations before deploying the matching API and distributing the updated app. Existing accounts can keep signing in with their current passwords.
 
 ## Tests
 

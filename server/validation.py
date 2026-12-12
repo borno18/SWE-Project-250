@@ -6,7 +6,7 @@ from flask import abort
 
 DEPARTMENTS = ('SWE', 'CSE', 'EEE', 'ME', 'CEE', 'CEP', 'IPE')
 SEMESTERS = tuple(f'Year {year}, semester {term}' for year in range(1, 5) for term in (1, 2))
-KINDS = ('class', 'weekly', 'assignment', 'exam', 'resource')
+KINDS = ('class', 'weekly', 'assignment', 'exam', 'notice', 'resource')
 
 
 def field(data, key, label, size=120):
@@ -43,6 +43,72 @@ def running_semester(data):
     return semester
 
 
+def chosen_recovery_code(data, key, password):
+    code = data.get(key)
+    if key not in data:
+        return None
+    if (not isinstance(code, str)
+            or not re.fullmatch(r'[A-Za-z0-9]{12,32}', code)
+            or not re.search(r'[A-Za-z]', code)
+            or not re.search(r'[0-9]', code)):
+        abort(400, 'Use 12 to 32 letters and numbers, with at least one of each and no spaces.')
+    if code.casefold() == password.casefold():
+        abort(400, 'Use a recovery code different from your password.')
+    return code
+
+
+def birth_date(data):
+    value = field(data, 'birth_date', 'date of birth', 10)
+    try:
+        birthday = date.fromisoformat(value)
+        if birthday.isoformat() != value or birthday >= date.today():
+            raise ValueError
+    except ValueError:
+        abort(400, 'Enter a valid past date of birth in YYYY-MM-DD format.')
+    return value
+
+
+def clock_field(data, key, label):
+    clock = field(data, key, label, 5)
+    if not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', clock):
+        abort(400, 'Use 24-hour time, for example 14:30.')
+    return clock
+
+
+def routine_slots(data, courses):
+    items = data.get('slots')
+    if not isinstance(items, list) or len(items) > 60:
+        abort(400, 'Send up to 60 weekly classes.')
+    slots = []
+    for item in items:
+        if not isinstance(item, dict):
+            abort(400, 'Each weekly class must be a JSON object.')
+        course_id = item.get('course_id')
+        if type(course_id) is not int or course_id not in courses:
+            abort(400, 'Choose a course from the current semester.')
+        weekday = item.get('weekday')
+        if type(weekday) is not int or not 0 <= weekday <= 6:
+            abort(400, 'Choose a day of the week.')
+        start = clock_field(item, 'time', 'start time')
+        end = clock_field(item, 'end_time', 'end time')
+        if end <= start:
+            abort(400, 'End time must be after start time.')
+        room = field(item, 'room', 'room', 120)
+        teacher = item.get('instructor', '')
+        if not isinstance(teacher, str) or len(teacher.strip()) > 40:
+            abort(400, 'Enter up to 40 characters for the instructor.')
+        title = field(item, 'title', 'title') if 'title' in item else 'Weekly class'
+        slots.append((weekday, start, end, course_id, room, teacher.strip(), title))
+
+    slots.sort()
+    previous = None
+    for slot in slots:
+        if previous and slot[0] == previous[0] and slot[1] < previous[2]:
+            abort(400, f'{courses[previous[3]]} and {courses[slot[3]]} overlap at {slot[1]}.')
+        previous = slot
+    return slots
+
+
 def update_values(data):
     kind = data.get('kind')
     if kind not in KINDS:
@@ -62,10 +128,8 @@ def update_values(data):
             abort(400, 'Enter an HTTP or HTTPS address.')
         return kind, title, None, None, None, None, category, url
 
-    room = field(data, 'room', 'room or venue')
-    clock = field(data, 'time', 'time', 5)
-    if not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', clock):
-        abort(400, 'Use 24-hour time, for example 14:30.')
+    room = None if kind == 'notice' else field(data, 'room', 'room or venue')
+    clock = clock_field(data, 'time', 'time')
     if kind == 'weekly':
         weekday = data.get('weekday')
         if type(weekday) is not int or not 0 <= weekday <= 6:
