@@ -1,0 +1,4 @@
+# Flutter regenerates these files with LF even on Windows.
+app/linux/flutter/generated_* text eol=lf
+app/windows/flutter/generated_* text eol=lf
+app/macos/Flutter/GeneratedPluginRegistrant.swift text eol=lf

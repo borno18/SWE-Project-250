@@ -32,14 +32,44 @@ For a project presentation, use the [demo walkthrough](DEMO.md) to trace an enro
 
 ## Run the Android app
 
-Install Flutter 3.44 and the Android SDK. Connect a device or start an emulator, then run these commands from the repository root.
+The Android app connects to the hosted API by default. You need internet access, but you can leave Python, PostgreSQL, and the database credentials off the laptop.
+
+### First time on a laptop
+
+Sign in to GitHub with an account that has access to this private repository. Install Git, Flutter (tested with 3.44.8 and Dart 3.12.2), and Android Studio. In Android Studio's SDK Manager, install **Android SDK Platform 36**, **Android SDK Build-Tools 36.0.0**, **Platform-Tools**, and **Command-line Tools**. Select **Show Package Details** to find the exact Build-Tools version.
+
+```sh
+git clone https://github.com/borno18/SWE-Project-250.git
+cd SWE-Project-250
+flutter doctor -v
+```
+
+If Flutter reports unaccepted Android licenses, run `flutter doctor --android-licenses` and review the prompts.
+
+### Update an existing checkout
+
+From the repository root, save any local work before switching branches. Check that `origin` points to `borno18/SWE-Project-250`.
+
+```sh
+git remote -v
+git switch main
+git pull --ff-only origin main
+```
+
+### Launch
+
+Start an Android emulator or connect an Android device with USB debugging enabled. From the repository root, run the following commands.
 
 ```sh
 cd app
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter devices
 flutter run
 ```
+
+If Flutter lists several devices, select the Android device. You can also specify its ID directly, for example `flutter run -d emulator-5554`.
+
+If Android reports a signature mismatch, use a fresh emulator or the [published APK](https://github.com/borno18/SWE-Project-250/releases/latest). Each laptop normally generates its own debug signing key.
 
 Use the [API status endpoint](https://class-manager-borno18-api.onrender.com/health) to check the hosted service. It may take about a minute to wake after being idle. [Render free plan](https://render.com/docs/free#spinning-down-on-idle)
 
