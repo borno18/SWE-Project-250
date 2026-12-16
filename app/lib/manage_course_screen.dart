@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'app_theme.dart';
 import 'degree_data.dart';
+import 'planner_data.dart' show matchesQuery;
 import 'routine_editor.dart' show compareSlots;
 import 'server_widgets.dart';
 import 'update_tile.dart';
@@ -25,6 +26,9 @@ class ManageCourseScreen extends StatefulWidget {
 class _ManageCourseScreenState extends State<ManageCourseScreen> {
   String get coursePath => '/cr/courses/${widget.id}';
   bool working = false;
+  String memberQuery = '';
+  bool pendingOnly = false;
+  bool alphabetical = false;
 
   Future<void> action(
     Future<Record> Function() request,
@@ -72,14 +76,24 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
           final course = data['course'] as Record;
           final enrollmentCode = course['enrollment_code'] as String?;
           final members = records(data, 'members');
+          final visible = members
+              .where((m) => matchesQuery(m, memberQuery))
+              .toList();
+          if (alphabetical) {
+            visible.sort(
+              (a, b) => (a['name'] as String).toLowerCase().compareTo(
+                (b['name'] as String).toLowerCase(),
+              ),
+            );
+          }
           final updates = records(data, 'updates');
           final weeklyClasses =
               updates.where((update) => update['kind'] == 'weekly').toList()
                 ..sort(compareSlots);
-          final pendingMembers = members
+          final pendingMembers = visible
               .where((member) => member['status'] == 'pending')
               .toList();
-          final approvedMembers = members
+          final approvedMembers = visible
               .where((member) => member['status'] == 'approved')
               .toList();
 
@@ -128,23 +142,102 @@ class _ManageCourseScreenState extends State<ManageCourseScreen> {
               const Divider(),
               ListTile(
                 title: const Text('Members'),
-                trailing: IconButton(
-                  tooltip: 'Refresh members',
-                  onPressed: refresh,
-                  icon: const Icon(Icons.refresh),
+                subtitle: Text(
+                  '${pendingMembers.length} pending · ${approvedMembers.length} enrolled',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Filter members',
+                      icon: const Icon(Icons.manage_search),
+                      onPressed: () async {
+                        String query = memberQuery;
+                        bool only = pendingOnly, sort = alphabetical;
+                        final apply = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => StatefulBuilder(
+                            builder: (ctx, change) => AlertDialog(
+                              title: const Text('Filter members'),
+                              scrollable: true,
+                              content: Column(
+                                children: [
+                                  TextFormField(
+                                    initialValue: query,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Name or registration',
+                                    ),
+                                    onChanged: (v) => query = v,
+                                  ),
+                                  CheckboxListTile(
+                                    title: const Text('Pending only'),
+                                    value: only,
+                                    onChanged: (v) => change(() => only = v!),
+                                  ),
+                                  CheckboxListTile(
+                                    title: const Text('Sort by name'),
+                                    value: sort,
+                                    onChanged: (v) => change(() => sort = v!),
+                                  ),
+                                ],
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Reset'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('Apply'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                        if (apply != null && mounted) {
+                          setState(() {
+                            memberQuery = apply ? query : '';
+                            pendingOnly = apply && only;
+                            alphabetical = apply && sort;
+                          });
+                        }
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Refresh members',
+                      onPressed: refresh,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
                 ),
               ),
-              if (pendingMembers.isEmpty)
+              if (memberQuery.isNotEmpty || pendingOnly || alphabetical)
+                ActionChip(
+                  label: Text(
+                    memberQuery.isEmpty
+                        ? 'Clear filters'
+                        : 'Clear filters · $memberQuery',
+                  ),
+                  avatar: const Icon(Icons.close),
+                  onPressed: () => setState(() {
+                    memberQuery = '';
+                    pendingOnly = alphabetical = false;
+                  }),
+                ),
+              if (pendingMembers.isEmpty && memberQuery.isNotEmpty)
+                const ListTile(subtitle: Text('No matching pending requests.'))
+              else if (pendingMembers.isEmpty)
                 const ListTile(
                   subtitle: Text('No pending enrollment requests.'),
                 ),
               for (final member in pendingMembers)
                 pendingRequest(member, refresh),
-              for (final member in approvedMembers)
-                ListTile(
-                  title: Text(member['name'] as String),
-                  subtitle: Text('${member['registration']} · Enrolled'),
-                ),
+              if (!pendingOnly)
+                for (final member in approvedMembers)
+                  ListTile(
+                    title: Text(member['name'] as String),
+                    subtitle: Text('${member['registration']} · Enrolled'),
+                  ),
               const Divider(),
               const SectionHeading('Class routine'),
               if (weeklyClasses.isEmpty)

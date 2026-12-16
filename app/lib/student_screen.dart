@@ -4,6 +4,8 @@ import 'api.dart';
 import 'app_theme.dart';
 import 'course_screens.dart';
 import 'degree_data.dart';
+import 'planner.dart';
+import 'planner_data.dart';
 import 'server_widgets.dart';
 import 'support_note.dart';
 import 'student_recovery.dart';
@@ -29,6 +31,8 @@ class StudentScreen extends StatefulWidget {
 
 class _StudentScreenState extends State<StudentScreen> {
   int selectedTabIndex = 0;
+  String query = '';
+  String status = 'All';
   Future<Record> load() => widget.account.get('/student/home');
 
   void open(String title, Widget body) {
@@ -102,7 +106,7 @@ class _StudentScreenState extends State<StudentScreen> {
         .toList();
 
     final pages = [
-      dashboard(profile, semester, updates, comingSoon),
+      dashboard(profile, semester, updates, comingSoon, data),
       if (comingSoon)
         comingSoonPage(profile, 'Courses')
       else
@@ -118,6 +122,11 @@ class _StudentScreenState extends State<StudentScreen> {
       appBar: AppBar(
         title: Text(tabs[selectedTabIndex]),
         actions: [
+          IconButton(
+            onPressed: () => showPlanner(data),
+            tooltip: 'Study planner',
+            icon: const Icon(Icons.event_note_outlined),
+          ),
           IconButton(
             onPressed: refresh,
             tooltip: 'Refresh',
@@ -183,11 +192,19 @@ class _StudentScreenState extends State<StudentScreen> {
     );
   }
 
+  void showPlanner(Record data) {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => Planner(data: data)),
+    );
+  }
+
   Widget dashboard(
     Record profile,
     String? semester,
     List<Record> updates,
     bool comingSoon,
+    Record data,
   ) {
     final theme = Theme.of(context);
     final upcoming = upcomingUpdates(updates, semester, DateTime.now());
@@ -216,6 +233,11 @@ class _StudentScreenState extends State<StudentScreen> {
           subtitle:
               '$department · $session\n'
               'Registration: $registration\n$semesterLabel',
+        ),
+        FilledButton.icon(
+          onPressed: () => showPlanner(data),
+          icon: const Icon(Icons.event_note_outlined),
+          label: const Text('Open study planner'),
         ),
         if (comingSoon)
           const ListTile(
@@ -298,11 +320,49 @@ class _StudentScreenState extends State<StudentScreen> {
     List<Record> curriculum,
     String? currentSemester,
   ) {
+    final filtered = curriculum
+        .where(
+          (row) =>
+              matchesQuery(row, query) &&
+              (status == 'All' ||
+                  (row['status'] ?? 'not enrolled') == status.toLowerCase()),
+        )
+        .toList();
+    String credits(List<Record> rows) => rows
+        .fold<double>(
+          0,
+          (sum, r) => sum + (double.tryParse('${r['credits']}') ?? 0),
+        )
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'\.?0+$'), '');
     final items = <Widget>[
       SummaryCard(
         icon: Icons.school_outlined,
         title: '${profile['department']} · ${profile['session']}',
+        subtitle:
+            '${filtered.length} courses · ${credits(filtered)} listed credits',
       ),
+      TextFormField(
+        initialValue: query,
+        onChanged: (v) => setState(() => query = v),
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search),
+          labelText: 'Course name or code',
+        ),
+      ),
+      Wrap(
+        spacing: 6,
+        children: [
+          for (final value in ['All', 'Approved', 'Pending', 'Not enrolled'])
+            ChoiceChip(
+              label: Text(value),
+              selected: status == value,
+              onSelected: (_) => setState(() => status = value),
+            ),
+        ],
+      ),
+      if (filtered.isEmpty && curriculum.isNotEmpty)
+        const ListTile(title: Text('No matching courses.')),
     ];
 
     if (curriculum.isEmpty) {
@@ -314,15 +374,20 @@ class _StudentScreenState extends State<StudentScreen> {
     }
 
     for (final term in [...semesters, 'Electives']) {
-      final termCourses = curriculum
+      final termCourses = filtered
           .where((course) => course['semester'] == term)
           .toList();
       if (termCourses.isEmpty) continue;
 
       items.add(
         ExpansionTile(
+          key: ValueKey('$term:$query:$status'),
           title: Text(term),
-          initiallyExpanded: term == currentSemester,
+          subtitle: Text(
+            '${termCourses.length} courses · ${credits(termCourses)} credits',
+          ),
+          initiallyExpanded:
+              term == currentSemester || query.isNotEmpty || status != 'All',
           children: [
             for (final course in termCourses)
               ListTile(

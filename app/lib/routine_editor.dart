@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
@@ -41,15 +42,36 @@ class _RoutineDraftState extends State<RoutineDraft> {
   bool saving = false;
   String? error;
 
-  Future<void> edit([Record? slot]) async {
+  final undo = <List<Record>>[];
+  final redo = <List<Record>>[];
+  void snapshot() {
+    undo.add([...slots]);
+    if (undo.length > 50) undo.removeAt(0);
+    redo.clear();
+  }
+
+  void restore(List<List<Record>> from, List<List<Record>> to) {
+    setState(() {
+      to.add([...slots]);
+      slots
+        ..clear()
+        ..addAll(from.removeLast());
+      error = null;
+    });
+  }
+
+  Future<void> edit([Record? slot, bool duplicate = false]) async {
     final result = await showDialog<Record>(
       context: context,
-      builder: (_) =>
-          RoutineSlotForm(courses: courses, slot: slot ?? {'weekday': day}),
+      builder: (_) => RoutineSlotForm(
+        courses: courses,
+        slot: duplicate ? ({...slot!}..remove('id')) : slot ?? {'weekday': day},
+      ),
     );
     if (result == null || !mounted) return;
     setState(() {
-      if (slot == null) {
+      snapshot();
+      if (slot == null || duplicate) {
         slots.add(result);
       } else {
         slots[slots.indexOf(slot)] = result;
@@ -66,6 +88,7 @@ class _RoutineDraftState extends State<RoutineDraft> {
     );
     if (imported == null || !mounted) return;
     setState(() {
+      snapshot();
       slots
         ..clear()
         ..addAll(imported);
@@ -198,7 +221,43 @@ class _RoutineDraftState extends State<RoutineDraft> {
                   ),
               ],
             ),
-            SectionHeading(weekdays[day]),
+            Row(
+              children: [
+                Expanded(child: SectionHeading(weekdays[day])),
+                IconButton(
+                  tooltip: 'Undo edit',
+                  onPressed: saving || undo.isEmpty
+                      ? null
+                      : () => restore(undo, redo),
+                  icon: const Icon(Icons.undo),
+                ),
+                IconButton(
+                  tooltip: 'Redo edit',
+                  onPressed: saving || redo.isEmpty
+                      ? null
+                      : () => restore(redo, undo),
+                  icon: const Icon(Icons.redo),
+                ),
+                IconButton(
+                  tooltip: 'Copy spreadsheet',
+                  onPressed: saving || slots.isEmpty
+                      ? null
+                      : () async {
+                          if (!validateSchedule()) return;
+                          await Clipboard.setData(
+                            ClipboardData(text: routineSheet(slots, courses)),
+                          );
+                          if (context.mounted) {
+                            showMessage(
+                              context,
+                              'Timetable copied for spreadsheet paste.',
+                            );
+                          }
+                        },
+                  icon: const Icon(Icons.copy_all_outlined),
+                ),
+              ],
+            ),
             if (daySlots.isEmpty)
               const ListTile(title: Text('No weekly classes on this day.')),
             for (final row in daySlots)
@@ -208,15 +267,28 @@ class _RoutineDraftState extends State<RoutineDraft> {
                 ),
                 subtitle: Text(slotDetails(row)),
                 onTap: saving ? null : () => edit(row),
-                trailing: IconButton(
-                  tooltip: 'Remove from draft',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: saving
-                      ? null
-                      : () => setState(() {
-                          slots.remove(row);
-                          error = null;
-                        }),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Duplicate class',
+                      onPressed: saving || slots.length >= 60
+                          ? null
+                          : () => edit(row, true),
+                      icon: const Icon(Icons.copy_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove from draft',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: saving
+                          ? null
+                          : () => setState(() {
+                              snapshot();
+                              slots.remove(row);
+                              error = null;
+                            }),
+                    ),
+                  ],
                 ),
               ),
             OutlinedButton.icon(
@@ -413,6 +485,29 @@ class _RoutineImportState extends State<RoutineImport> {
       ],
     );
   }
+}
+
+String routineSheet(List<Record> slots, Map<int, Record> courses) {
+  String cell(Object? value) {
+    final text = (value ?? '')
+        .toString()
+        .replaceAll(RegExp(r'[\t\r\n]'), ' ')
+        .trim();
+    return RegExp(r'^[=+@-]').hasMatch(text) ? "'$text" : text;
+  }
+
+  return [
+    'Day\tCourse code\tStart time\tEnd time\tRoom\tInstructor',
+    for (final row in [...slots]..sort(compareSlots))
+      [
+        weekdays[row['weekday']],
+        courses[row['course_id']]!['code'],
+        row['time'],
+        row['end_time'],
+        row['room'],
+        row['instructor'],
+      ].map(cell).join('\t'),
+  ].join('\n');
 }
 
 List<Record> parseRoutineSheet(String text, Map<int, Record> courses) {

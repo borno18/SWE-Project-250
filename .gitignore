@@ -18,3 +18,12 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.log
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.key
+*service-account*.json
+.database-url
